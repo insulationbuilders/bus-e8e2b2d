@@ -93,7 +93,11 @@
 <script type="module">
 import * as THREE from 'three';
 
-const map = await (await fetch('data/map.json')).json();
+// Raise DATA whenever data/map.json or faces.bin changes: a phone keeps the old files for a while, and this page with an
+// old map stopped on the loading screen (a place it draws wasn't in it).
+const DATA = 6;
+const map = await (await fetch(`data/map.json?v=${DATA}`)).json();
+map.stops = map.stops || [];
 
 // ---------- renderer, sky, light ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -516,6 +520,7 @@ let train = null;
 // ---------- place markers (pictures, not words) ----------
 const markers = [];
 function marker(place, emoji, color, img) {
+  if (!place) return;
   const old = markers.find((m) => m.userData.id === place.id);
   if (old) { scene.remove(old); markers.splice(markers.indexOf(old), 1); }
   const c = document.createElement('canvas');
@@ -859,19 +864,22 @@ const streetAt = (x, z) => {
 };
 const child = (emoji, i) => {
   const st = map.stops[i];
+  if (!st) return null;
   // the curb on the bus's right as it comes from home (forward (ux, uz): its right is (-uz, ux))
   const off = st.width / 2 + 1.6;
   return { kind: 'pickup', emoji, face: ['kid1', 'kid2'][i], at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
 };
-const visit = (id, emoji, kind = 'visit') => {
+const visit = (id, emoji, more = {}) => {
+  if (!placeOf(id)) return null;
   const place = placeOf(id).at;
   const near = streetAt(...place);
   const len = Math.hypot(place[0] - near.q[0], place[1] - near.q[1]) || 1;
   const off = near.half + 1.8;
-  return { kind, id, emoji, at: near.q, curb: [near.q[0] + ((place[0] - near.q[0]) / len) * off, near.q[1] + ((place[1] - near.q[1]) / len) * off] };
+  return { kind: 'visit', id, emoji, ...more, at: near.q, curb: [near.q[0] + ((place[0] - near.q[0]) / len) * off, near.q[1] + ((place[1] - near.q[1]) / len) * off] };
 };
-const GOALS = [child('🧒', 0), child('👧', 1), child('🧑‍🦽', 2), visit('school', '🏫', 'school'),
-  { ...visit('dad', '👨'), face: 'dad', color: '#30b0c7' }, visit('synagogue', '🕍'), { ...visit('friend', '🧔'), face: 'friend', color: '#ff9500' }, visit('bakery', '🥯'), { ...visit('grandma', '👵'), face: 'grandma', color: '#ff375f' }, visit('home', '🏠')];
+const GOALS = [child('🧒', 0), child('👧', 1), child('🧑‍🦽', 2), visit('school', '🏫', { kind: 'school' }),
+  visit('dad', '👨', { face: 'dad', color: '#30b0c7' }), visit('synagogue', '🕍'), visit('friend', '🧔', { face: 'friend', color: '#ff9500' }),
+  visit('bakery', '🥯'), visit('grandma', '👵', { face: 'grandma', color: '#ff375f' }), visit('home', '🏠')].filter(Boolean);
 const SCHOOL = GOALS.findIndex((g) => g.kind === 'school');
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
@@ -1041,7 +1049,7 @@ async function loadFaces() {
   if (!k || !window.crypto?.subtle) return;
   const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-  const res = await fetch('faces.bin');
+  const res = await fetch(`faces.bin?v=${DATA}`);
   if (!res.ok) return;
   const locked = new Uint8Array(await res.arrayBuffer());
   const faces = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: locked.slice(0, 12) }, key, locked.slice(12))));
