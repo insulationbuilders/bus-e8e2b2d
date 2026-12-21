@@ -93,6 +93,8 @@ addEventListener('resize', fit);
 fit();
 
 // ---------- ground: the aerial photo ----------
+const photo = new THREE.Group();
+scene.add(photo);
 const base = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshBasicMaterial({ color: 0x8d9a84 }));
 base.rotation.x = -Math.PI / 2;
 base.position.y = -0.3;
@@ -111,7 +113,7 @@ for (const t of map.tiles) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(t.x0 + w / 2, t.z === 20 ? 0 : -0.06, t.z0 + d / 2);
-  world.add(mesh);
+  photo.add(mesh);
 }
 
 // ---------- small geometry helpers ----------
@@ -363,6 +365,8 @@ let clearView = () => {};
     crowns.setMatrixAt(i, m);
     crowns.setColorAt(i, tmpCol.setHex(GREENS[Math.floor(r * GREENS.length)]));
   });
+  // no trees (the owner: "remove the trees"): they hid the street and the bus
+  trunks.visible = false; crowns.visible = false;
   world.add(trunks, crowns);
   const hidden = new Set();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -861,6 +865,46 @@ async function startGoogle(key) {
   const touch = matchMedia('(pointer: coarse)').matches;
   tiles.errorTarget = touch ? 16 : 10;
   if (touch) { tiles.lruCache.minBytesSize = 90 * 2 ** 20; tiles.lruCache.maxBytesSize = 140 * 2 ** 20; tiles.lruCache.minSize = 600; tiles.lruCache.maxSize = 900; }
+  // No trees: Google's trees are part of its one big surface and hang over the streets as blobs. So everything that is not
+  // on a building (the city's outlines, a little wider) or on the train line is pressed flat onto the ground: a tree becomes
+  // its own picture lying on the street, like in a photo from the air, and nothing stands in the way. (Cutting the trees
+  // off instead left ragged dark stumps along every sidewalk.)
+  const BOX = { x0: -400, z0: -400, w: 800, d: 800 };
+  const mc = document.createElement('canvas');
+  mc.width = mc.height = 2048;
+  const mx = mc.getContext('2d');
+  const px = 2048 / BOX.w;
+  const path = (pts) => { mx.beginPath(); pts.forEach((q, i) => mx[i ? 'lineTo' : 'moveTo']((q[0] - BOX.x0) * px, (q[1] - BOX.z0) * px)); };
+  mx.fillStyle = '#000'; mx.fillRect(0, 0, 2048, 2048);
+  mx.fillStyle = mx.strokeStyle = '#fff'; mx.lineJoin = 'round'; mx.lineCap = 'round';
+  mx.lineWidth = 2.4 * px;   // 1.2 m wider than the outline: Google's walls don't sit exactly on the city's lines
+  for (const b of map.buildings) { path(b.ring); mx.closePath(); mx.fill(); mx.stroke(); }
+  mx.lineWidth = 17 * px;
+  for (const st of map.streets) if (/MCDONALD/.test(st.name)) { path(st.pts); mx.stroke(); }
+  const mask = new THREE.CanvasTexture(mc);
+  mask.flipY = false;
+  mask.minFilter = mask.magFilter = THREE.LinearFilter;
+  mask.generateMipmaps = false;
+  const cutTop = { value: 1e9 };
+  const cut = (mat) => {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uMask = { value: mask };
+      sh.uniforms.uBox = { value: new THREE.Vector4(BOX.x0, BOX.z0, 1 / BOX.w, 1 / BOX.d) };
+      sh.uniforms.uTop = cutTop;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask;\nuniform vec4 uBox;\nuniform float uTop;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 flatAt = modelMatrix * vec4(transformed, 1.0);
+  vec2 mUv = (flatAt.xz - uBox.xy) * uBox.zw;
+  if (flatAt.y > uTop && mUv.x > 0.0 && mUv.x < 1.0 && mUv.y > 0.0 && mUv.y < 1.0 && texture2D(uMask, mUv).r < 0.5) {
+    flatAt.y = uTop;
+    mvPosition = viewMatrix * flatAt;
+    gl_Position = projectionMatrix * mvPosition;
+  }`);
+    };
+    mat.customProgramCacheKey = () => 'no-trees';
+    mat.needsUpdate = true;
+  };
+  tiles.addEventListener('load-model', ({ scene: model }) => model.traverse((o) => { if (o.material) [].concat(o.material).forEach(cut); }));
   tiles.setCamera(camera);
   tiles.setResolutionFromRenderer(camera, renderer);
   // the library puts X to the west and Z to the north; this game has X east and Z south
@@ -896,6 +940,7 @@ async function startGoogle(key) {
       const busy = tiles.stats.downloading + tiles.stats.parsing;
       if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; levelled = true; groundReady = true; world.visible = false; fit(); scene.fog.near = 500; scene.fog.far = 1500; }
     }
+    if (levelled) { cutTop.value = ground + 0.3; photo.visible = false; }
     if (now - lastCredit > 1500) {
       lastCredit = now;
       credit.lastChild.textContent = tiles.getAttributions().map((a) => a.value).filter(Boolean).join(' · ');
