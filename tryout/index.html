@@ -25,6 +25,9 @@
   #goal { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; width: 112px; height: 112px; margin-left: -56px; pointer-events: none; }
   #goalPic { position: absolute; inset: 20px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 42px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, .3); border: 4px solid #34c759; box-sizing: border-box; }
+  #goalPic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  #goalPic.face { overflow: hidden; }
+  #riders img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; vertical-align: -6px; }
   #goalArrow { position: absolute; inset: 0; text-align: center; font-size: 24px; line-height: 20px; color: #34c759;
     text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 1px 4px rgba(0, 0, 0, .5); }
   #goal.pop #goalPic { animation: pop .6s ease-out; }
@@ -512,7 +515,9 @@ let train = null;
 
 // ---------- place markers (pictures, not words) ----------
 const markers = [];
-function marker(place, emoji, color) {
+function marker(place, emoji, color, img) {
+  const old = markers.find((m) => m.userData.id === place.id);
+  if (old) { scene.remove(old); markers.splice(markers.indexOf(old), 1); }
   const c = document.createElement('canvas');
   c.width = 256; c.height = 300;
   const x = c.getContext('2d');
@@ -521,8 +526,8 @@ function marker(place, emoji, color) {
   x.beginPath(); x.moveTo(78, 210); x.lineTo(178, 210); x.lineTo(128, 292); x.fill();
   x.fillStyle = '#fff';
   x.beginPath(); x.arc(128, 118, 90, 0, Math.PI * 2); x.fill();
-  x.font = '112px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(emoji, 128, 126);
+  if (img) { x.save(); x.beginPath(); x.arc(128, 118, 90, 0, Math.PI * 2); x.clip(); x.drawImage(img, 38, 28, 180, 180); x.restore(); }
+  else { x.font = '112px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(emoji, 128, 126); }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false }));
@@ -530,6 +535,7 @@ function marker(place, emoji, color) {
   sp.center.set(0.5, 0);
   const top = roofAt(place.at[0], place.at[1]) + 2.5;
   sp.userData.y = top;
+  sp.userData.id = place.id;
   sp.position.set(place.at[0], top, place.at[1]);
   sp.renderOrder = 10;
   scene.add(sp);
@@ -854,7 +860,7 @@ const child = (emoji, i) => {
   const st = map.stops[i];
   // the curb on the bus's right as it comes from home (forward (ux, uz): its right is (-uz, ux))
   const off = st.width / 2 + 1.6;
-  return { kind: 'pickup', emoji, at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
+  return { kind: 'pickup', emoji, face: ['yoshi', 'yoav'][i], at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
 };
 const visit = (id, emoji, kind = 'visit') => {
   const place = placeOf(id).at;
@@ -864,7 +870,7 @@ const visit = (id, emoji, kind = 'visit') => {
   return { kind, id, emoji, at: near.q, curb: [near.q[0] + ((place[0] - near.q[0]) / len) * off, near.q[1] + ((place[1] - near.q[1]) / len) * off] };
 };
 const GOALS = [child('🧒', 0), child('👧', 1), child('🧑‍🦽', 2), visit('school', '🏫', 'school'),
-  visit('dad', '👨'), visit('synagogue', '🕍'), visit('bakery', '🥯'), visit('grandma', '👵'), visit('home', '🏠')];
+  visit('dad', '👨'), visit('synagogue', '🕍'), visit('bakery', '🥯'), { ...visit('grandma', '👵'), face: 'tata', color: '#ff375f' }, visit('home', '🏠')];
 const SCHOOL = GOALS.findIndex((g) => g.kind === 'school');
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
@@ -874,19 +880,23 @@ const goalBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 70, 20, 1, 
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.33, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 scene.add(goalRing, goalBeam);
 // each child is a picture standing on the sidewalk
-for (const g of GOALS) {
-  if (g.kind !== 'pickup') continue;
+function childPicture(g) {
   const c = document.createElement('canvas');
   c.width = c.height = 192;
   const x = c.getContext('2d');
   x.fillStyle = 'rgba(255,255,255,.92)';
   x.beginPath(); x.arc(96, 96, 92, 0, Math.PI * 2); x.fill();
+  if (g.img) { x.save(); x.beginPath(); x.arc(96, 96, 88, 0, Math.PI * 2); x.clip(); x.drawImage(g.img, 8, 8, 176, 176); x.restore(); }
+  else { x.font = '120px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(g.emoji, 96, 104); }
+  x.beginPath(); x.arc(96, 96, 92, 0, Math.PI * 2);
   x.lineWidth = 8; x.strokeStyle = '#ffc400'; x.stroke();
-  x.font = '120px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(g.emoji, 96, 104);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  g.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false }));
+  return tex;
+}
+for (const g of GOALS) {
+  if (g.kind !== 'pickup') continue;
+  g.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: childPicture(g), depthTest: false, fog: false }));
   g.sprite.center.set(0.5, 0);
   g.sprite.renderOrder = 11;
   scene.add(g.sprite);
@@ -909,10 +919,16 @@ let goalIndex = (+saved('yoel-stop', 0) || 0) % GOALS.length, goalWait = 0;
 let riders = goalIndex <= SCHOOL ? GOALS.slice(0, goalIndex).filter((g) => g.kind === 'pickup') : [];   // the children on the bus
 let boarding = null;
 starsEl.textContent = stars;
-goalPic.textContent = GOALS[goalIndex].emoji;
+const pictureOf = (g) => (g.img ? `<img src="${g.img.src}" alt="">` : g.emoji);
+function showGoal() {
+  const g = GOALS[goalIndex];
+  goalPic.classList.toggle('face', !!g.img);
+  goalPic.innerHTML = pictureOf(g);
+}
+showGoal();
 function showRiders() {
   ridersEl.classList.toggle('on', riders.length > 0);
-  ridersEl.innerHTML = '🚌 ' + riders.map((r) => `<span>${r.emoji}</span>`).join('');
+  ridersEl.innerHTML = '🚌 ' + riders.map((r) => `<span>${pictureOf(r)}</span>`).join('');
 }
 function showPrizes(fresh = -1) {
   prizesEl.innerHTML = PRIZES.map((p, i) => `<div>${p} <b${i === fresh ? ' class="new"' : ''}>${prizes[i]}</b></div>`).join('');
@@ -952,7 +968,7 @@ function award(n = 1) {
 function nextGoal() {
   goalIndex = (goalIndex + 1) % GOALS.length;
   save('yoel-stop', goalIndex);
-  goalPic.textContent = GOALS[goalIndex].emoji;
+  showGoal();
   goalWait = clock + 1.2;
 }
 // where the bus's door is (its right side, toward the front)
@@ -1013,6 +1029,34 @@ function goalFrame() {
     boarding = { goal: g, t0: null, done: false, riders: g.kind === 'school' ? [...riders] : null, along: [-(g.curb[1] - g.at[1]) / len, (g.curb[0] - g.at[0]) / len] };
   }
 }
+
+// ---------- the family's faces ----------
+// The page is public, so the photos are not in it: faces.bin is locked, and only the family's own link (it ends in #f= and a
+// key) opens it. The key never leaves this device: what follows # is not sent to the web server. Without it: the emoji, as before.
+async function loadFaces() {
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get('f');
+  if (fromLink) save('yoel-faces-key', fromLink);   // kept, so the game still shows them if it is opened without the end of the link
+  const k = fromLink || saved('yoel-faces-key', '');
+  if (!k || !window.crypto?.subtle) return;
+  const raw = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const res = await fetch('faces.bin');
+  if (!res.ok) return;
+  const locked = new Uint8Array(await res.arrayBuffer());
+  const faces = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: locked.slice(0, 12) }, key, locked.slice(12))));
+  for (const g of GOALS) {
+    if (!g.face || !faces[g.face]) continue;
+    const img = new Image();
+    img.src = faces[g.face];
+    await img.decode();
+    g.img = img;
+    if (g.sprite) { g.sprite.material.map.dispose(); g.sprite.material.map = childPicture(g); }
+    else marker(placeOf(g.id), g.emoji, g.color, img);
+  }
+  showGoal();
+  showRiders();
+}
+loadFaces().catch((e) => console.warn('faces not shown', e));
 
 // ---------- fly mode: a drone takes off from the bus ----------
 // One button switches. The bus stays parked and the drone flies over the roofs with the same joystick (up = go, sideways = turn,
@@ -1336,6 +1380,7 @@ window.__game = {
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
   tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); follow(1 / 60); draw(performance.now()); } },
+  faces: () => GOALS.filter((g) => g.img).map((g) => g.face),
   job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
   goals: GOALS, stick,
 };
