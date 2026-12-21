@@ -31,6 +31,14 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
+  #horn, #mute { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
+  #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
+    background: #ff9f0a; font-size: 38px; }
+  #horn.on { animation: honk .45s ease-out; }
+  @keyframes honk { 30% { transform: scale(1.35); box-shadow: 0 0 0 18px rgba(255, 159, 10, .35); } }
+  #mute { left: calc(18px + env(safe-area-inset-left)); top: calc(64px + env(safe-area-inset-top)); width: 46px; height: 46px;
+    background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
   #party { position: fixed; left: 50%; top: 45%; pointer-events: none; }
   #party span { position: absolute; font-size: 36px; animation: fly 1.5s ease-out forwards; }
   @keyframes fly { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
@@ -49,6 +57,8 @@
 <div id="goal"><div id="goalArrow">▲</div><div id="goalPic"></div></div>
 <div id="stars">⭐ <span>0</span></div>
 <div id="party"></div>
+<div id="horn">📣</div>
+<div id="mute">🔊</div>
 <div id="speed">0</div>
 <script src="key.js"></script>
 <script type="importmap">{ "imports": {
@@ -613,6 +623,9 @@ const flashers = [];
     const chair = label('♿', 0.5, 0.5, '#0a63c9', '#ffffff', '400 420px system-ui');
     chair.position.set(sx * (W / 2 + 0.03), 1.6, -2.75); chair.rotation.y = (sx * Math.PI) / 2; bus.add(chair);
   }
+  const roofName = label('YOEL', 2.37, 5.28, '#f4f4f0', '#0a63c9', '900 205px -apple-system, Helvetica, Arial');   // the whole roof, so no patch shows
+  roofName.rotation.set(-Math.PI / 2, 0, Math.PI);   // flat on the roof, the top of the letters toward the front
+  roofName.position.set(0, 2.89, -0.75); bus.add(roofName);
   const chairBack = label('♿', 0.45, 0.45, '#0a63c9', '#ffffff', '400 420px system-ui');
   chairBack.position.set(0.75, 1.5, -3.42); chairBack.rotation.y = Math.PI; bus.add(chairBack);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 7.4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
@@ -662,7 +675,7 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  if (stick.id !== null) return;
+  if (stick.id !== null || (e.target.closest && e.target.closest('#horn, #mute'))) return;
   stick.id = e.pointerId;
   stick.x0 = clamp(e.clientX, 80, innerWidth - 80);
   stick.y0 = clamp(e.clientY, 80, innerHeight - 80);
@@ -809,6 +822,7 @@ function goalFrame() {
     try { localStorage.setItem('yoel-stars', stars); } catch (e) { /* private browsing */ }
     starsEl.textContent = stars;
     party();
+    chime();
     goalIndex = (goalIndex + 1) % GOALS.length;
     goalPic.textContent = GOALS[goalIndex].emoji;
     goalWait = clock + 1.5;
@@ -907,6 +921,82 @@ let googleFrame = null;
 // Google's look whenever there is a key; ?look=drawn shows the drawn city
 const GOOGLE = new URLSearchParams(location.search).get('look') !== 'drawn';
 
+// ---------- sound ----------
+// Yoel can't hear, so nothing in the game depends on it: every sound has something to see with it (the horn button jumps,
+// the stars fly, the lights blink). The sound is for whoever sits next to him. All made here, no sound files.
+const sound = { ctx: null, on: true, beepAt: 0 };
+try { sound.on = localStorage.getItem('yoel-sound') !== 'off'; } catch (e) { /* private browsing */ }
+const muteEl = document.getElementById('mute');
+const hornEl = document.getElementById('horn');
+muteEl.textContent = sound.on ? '🔊' : '🔇';
+function startSound() {
+  if (sound.ctx) { if (sound.ctx.state === 'suspended') sound.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = sound.ctx = new AC();
+  sound.master = ctx.createGain();
+  sound.master.gain.value = sound.on ? 0.9 : 0;
+  sound.master.connect(ctx.destination);
+  // the engine: two slightly different saw waves and a low square one, muffled
+  sound.filter = ctx.createBiquadFilter();
+  sound.filter.type = 'lowpass';
+  sound.filter.frequency.value = 260;
+  sound.engine = ctx.createGain();
+  sound.engine.gain.value = 0;
+  sound.filter.connect(sound.engine);
+  sound.engine.connect(sound.master);
+  sound.voices = [['sawtooth', 1, 0.5], ['sawtooth', 1.012, 0.5], ['square', 0.5, 0.35]].map(([type, ratio, vol]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = 48 * ratio; g.gain.value = vol;
+    o.connect(g); g.connect(sound.filter); o.start();
+    return { o, ratio };
+  });
+}
+function tone(freq, at, len, type = 'sine', vol = 0.2) {
+  const ctx = sound.ctx;
+  if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  const t = ctx.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g); g.connect(sound.master);
+  o.start(t); o.stop(t + len + 0.05);
+}
+const chime = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.11, 0.5, 'triangle', 0.22));
+function honk() {
+  startSound();
+  tone(311, 0, 0.6, 'sawtooth', 0.16);
+  tone(392, 0, 0.6, 'sawtooth', 0.16);
+  hornEl.classList.remove('on');
+  void hornEl.offsetWidth;
+  hornEl.classList.add('on');
+}
+function soundFrame() {
+  const ctx = sound.ctx;
+  if (!ctx) return;
+  const v = Math.abs(state.speed), now = ctx.currentTime;
+  const f = 46 + v * 7.5 + (input.gas ? 6 : 0);
+  sound.voices.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(f * ratio, now, 0.08));
+  sound.filter.frequency.setTargetAtTime(240 + v * 55 + (input.gas ? 120 : 0), now, 0.1);
+  sound.engine.gain.setTargetAtTime(0.1 + v * 0.008 + (input.gas ? 0.05 : 0), now, 0.15);
+  // backing up: the beeper every real bus has
+  if (state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
+}
+hornEl.addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
+muteEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  startSound();
+  sound.on = !sound.on;
+  muteEl.textContent = sound.on ? '🔊' : '🔇';
+  if (sound.master) sound.master.gain.value = sound.on ? 0.9 : 0;
+  try { localStorage.setItem('yoel-sound', sound.on ? 'on' : 'off'); } catch (err) { /* private browsing */ }
+});
+// a phone only lets sound start from a finger lifting or a key
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, startSound);
+document.addEventListener('visibilitychange', () => { if (sound.ctx) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
+
 // ---------- loop ----------
 bus.traverse((o) => o.layers.set(1));
 skyLight.layers.enableAll();
@@ -937,6 +1027,7 @@ function frame(now) {
   drive(dt);
   follow(dt);
   goalFrame();
+  soundFrame();
   speedEl.textContent = Math.round(Math.abs(state.speed) * 2.237);
   const stopped = Math.abs(state.speed) < 0.3;
   flashers.forEach((l, i) => l.material.color.setHex(stopped && Math.floor(clock * 2.5 + (i % 2)) % 2 ? 0x5a1d12 : l.userData.hex));
