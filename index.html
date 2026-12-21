@@ -551,6 +551,7 @@ marker(placeOf('grandma'), '👵', '#ff375f');
 marker(placeOf('bakery'), '🥯', '#bf5af2');
 marker(placeOf('synagogue'), '🕍', '#0a84ff');
 marker(placeOf('dad'), '👨', '#30b0c7');
+marker(placeOf('friend'), '🧔', '#ff9500');
 marker(placeOf('school'), '🏫', '#34c759');
 
 // ---------- street name signs ----------
@@ -860,7 +861,7 @@ const child = (emoji, i) => {
   const st = map.stops[i];
   // the curb on the bus's right as it comes from home (forward (ux, uz): its right is (-uz, ux))
   const off = st.width / 2 + 1.6;
-  return { kind: 'pickup', emoji, face: ['yoshi', 'yoav'][i], at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
+  return { kind: 'pickup', emoji, face: ['kid1', 'kid2'][i], at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
 };
 const visit = (id, emoji, kind = 'visit') => {
   const place = placeOf(id).at;
@@ -870,7 +871,7 @@ const visit = (id, emoji, kind = 'visit') => {
   return { kind, id, emoji, at: near.q, curb: [near.q[0] + ((place[0] - near.q[0]) / len) * off, near.q[1] + ((place[1] - near.q[1]) / len) * off] };
 };
 const GOALS = [child('🧒', 0), child('👧', 1), child('🧑‍🦽', 2), visit('school', '🏫', 'school'),
-  visit('dad', '👨'), visit('synagogue', '🕍'), visit('bakery', '🥯'), { ...visit('grandma', '👵'), face: 'tata', color: '#ff375f' }, visit('home', '🏠')];
+  { ...visit('dad', '👨'), face: 'dad', color: '#30b0c7' }, visit('synagogue', '🕍'), { ...visit('friend', '🧔'), face: 'friend', color: '#ff9500' }, visit('bakery', '🥯'), { ...visit('grandma', '👵'), face: 'grandma', color: '#ff375f' }, visit('home', '🏠')];
 const SCHOOL = GOALS.findIndex((g) => g.kind === 'school');
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
