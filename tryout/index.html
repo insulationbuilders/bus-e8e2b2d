@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Yoel's Bus (try-out)</title>
-<meta name="claude:search" content="A try-out of a 3D driving game: drive a yellow school bus around real city blocks with one thumb on a joystick, follow the arrow to the picture, collect a star. Nothing can crash; the bus only comes to a soft stop.">
+<meta name="claude:search" content="A try-out of a 3D driving game: drive a yellow school bus around real city blocks with one thumb on a joystick, pick up the children waiting at the stops, take them to school, visit the family's places, collect stars and treats. Nothing can crash; the bus only comes to a soft stop.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -39,6 +39,17 @@
   @keyframes honk { 30% { transform: scale(1.35); box-shadow: 0 0 0 18px rgba(255, 159, 10, .35); } }
   #mute { left: calc(18px + env(safe-area-inset-left)); top: calc(64px + env(safe-area-inset-top)); width: 46px; height: 46px;
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
+  #riders { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); display: none;
+    background: rgba(255, 255, 255, .92); border-radius: 18px; padding: 4px 10px; font-size: 26px; pointer-events: none; }
+  #riders.on { display: block; }
+  #riders span { display: inline-block; animation: pop .5s ease-out; }
+  #prizes { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(40px + env(safe-area-inset-bottom)); pointer-events: none;
+    background: rgba(255, 255, 255, .9); border-radius: 16px; padding: 6px 10px; font-weight: 700; font-size: 17px; color: #1c1c1e; line-height: 1.5; }
+  #prizes b.new { display: inline-block; animation: pop .6s ease-out; }
+  #prize { position: fixed; left: 50%; top: 40%; font-size: 120px; line-height: 1; pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(.2); }
+  #prize.go { animation: prize 1.7s ease-out; }
+  @keyframes prize { 0% { transform: translate(-50%, -50%) scale(.2); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+    60% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) translate(-38vw, 40vh) scale(.2); opacity: 0; } }
   #party { position: fixed; left: 50%; top: 45%; pointer-events: none; }
   #party span { position: absolute; font-size: 36px; animation: fly 1.5s ease-out forwards; }
   @keyframes fly { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
@@ -57,6 +68,9 @@
 <div id="goal"><div id="goalArrow">▲</div><div id="goalPic"></div></div>
 <div id="stars">⭐ <span>0</span></div>
 <div id="party"></div>
+<div id="riders"></div>
+<div id="prize"></div>
+<div id="prizes"></div>
 <div id="horn">📣</div>
 <div id="mute">🔊</div>
 <div id="speed">0</div>
@@ -103,7 +117,7 @@ addEventListener('resize', fit);
 fit();
 
 // ---------- ground: the aerial photo ----------
-const base = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshBasicMaterial({ color: 0x8d9a84 }));
+const base = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshBasicMaterial({ color: 0x8d9a84 }));
 base.rotation.x = -Math.PI / 2;
 base.position.y = -0.3;
 world.add(base);
@@ -406,7 +420,7 @@ let clearView = () => {};
   let seed = 99;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const s of map.streets) {
-    const sides = s.width > 10 ? [-1, 1] : [1];
+    const sides = s.width > 10 ? [-1, 1] : s.width >= 8.5 ? [1] : [];   // no parking on a narrow street: the bus could not get through
     for (let i = 1; i < s.pts.length; i++) {
       const a = s.pts[i - 1];
       const b = s.pts[i];
@@ -419,7 +433,7 @@ let clearView = () => {};
           const off = (s.width / 2 - 1.15) * side;
           car.x = a[0] + dx * d - dz * off;
           car.z = a[1] + dz * d + dx * off;
-          if (rnd() < 0.28 || Math.hypot(car.x, car.z - 16) < 14) continue;   // gaps, and the bus stop in front of the house
+          if (rnd() < 0.28 || Math.hypot(car.x, car.z - 16) < 14 || map.stops.some((st) => Math.hypot(car.x - st.at[0], car.z - st.at[1]) < 17)) continue;   // gaps, the bus stop in front of the house, and where the children wait
           cars.push(car);
         }
       }
@@ -525,6 +539,8 @@ marker(placeOf('home'), '🏠', '#ff9f0a');
 marker(placeOf('grandma'), '👵', '#ff375f');
 marker(placeOf('bakery'), '🥯', '#bf5af2');
 marker(placeOf('synagogue'), '🕍', '#0a84ff');
+marker(placeOf('dad'), '👨', '#30b0c7');
+marker(placeOf('school'), '🏫', '#34c759');
 
 // ---------- street name signs ----------
 {
@@ -572,6 +588,7 @@ marker(placeOf('synagogue'), '🕍', '#0a84ff');
 // ---------- the bus ----------
 const bus = new THREE.Group();
 const flashers = [];
+let stopArm = null;
 {
   const yellow = new THREE.MeshLambertMaterial({ color: 0xffc400 });
   const black = new THREE.MeshLambertMaterial({ color: 0x17181a });
@@ -636,6 +653,30 @@ const flashers = [];
   roofName.position.set(0, 2.89, -0.75); bus.add(roofName);
   const chairBack = label('♿', 0.45, 0.45, '#0a63c9', '#ffffff', '400 420px system-ui');
   chairBack.position.set(0.75, 1.5, -3.42); chairBack.rotation.y = Math.PI; bus.add(chairBack);
+  // the red stop sign on the driver's side: it swings out while children get on and off
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const x = c.getContext('2d');
+    x.beginPath();
+    for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + (i * Math.PI) / 4; x[i ? 'lineTo' : 'moveTo'](128 + Math.cos(a) * 124, 128 + Math.sin(a) * 124); }
+    x.closePath();
+    x.fillStyle = '#d0211c'; x.fill();
+    x.lineWidth = 12; x.strokeStyle = '#fff'; x.stroke();
+    x.fillStyle = '#fff'; x.font = '900 78px -apple-system, Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('STOP', 128, 134);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    stopArm = new THREE.Group();
+    stopArm.position.set(W / 2 + 0.05, 1.95, 1.55);
+    for (const face of [1, -1]) {   // two faces, so it reads STOP from the front and from behind
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+      sign.position.set(0.01 * face, 0, -0.45);
+      sign.rotation.y = (face * Math.PI) / 2;
+      stopArm.add(sign);
+    }
+    bus.add(stopArm);
+  }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 7.4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.14, 0); bus.add(shadow);
 }
@@ -737,11 +778,16 @@ const blocked = (x, z, heading) => {
   const s = Math.sin(heading), c = Math.cos(heading);
   return HULL.some(([lx, lz]) => { const px = x + lx * c + lz * s, pz = z - lx * s + lz * c; return insideBuilding(px, pz) || (world.visible && insideCar(px, pz)); });
 };
-const LIMIT = { x0: -385, x1: 770, z0: -730, z1: 435 };
+const LIMIT = { x0: -385, x1: 2925, z0: -980, z1: 455 };
 
 let ground = 0;
 function drive(dt) {
   readInput();
+  if (boarding) {
+    // at a stop the bus brakes by itself and waits until the children are on or off
+    input.gas = 0; input.brake = 0; input.steer = 0;
+    state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 15 * dt);
+  }
   state.steer += (input.steer - state.steer) * Math.min(1, dt * 6);
   if (input.gas) {
     const top = MAX * (0.3 + 0.7 * Math.min(1, input.gas));   // a small push is slow, a full push is full speed
@@ -784,7 +830,37 @@ const nearestStreet = (x, z) => {
   }
   return best.q;
 };
-const GOALS = [{ id: 'grandma', emoji: '👵' }, { id: 'bakery', emoji: '🥯' }, { id: 'synagogue', emoji: '🕍' }, { id: 'home', emoji: '🏠' }].map((g) => ({ ...g, at: nearestStreet(...placeOf(g.id).at) }));
+// The day's run, in pictures: three children wait at stops on the way to the school, the bus takes them there, then the
+// family's places on the way back, then home. A child's stop and the school make the bus stop by itself (lights, stop sign).
+const streetAt = (x, z) => {
+  let best = null;
+  for (const st of map.streets) for (let i = 1; i < st.pts.length; i++) {
+    const a = st.pts[i - 1], b = st.pts[i];
+    const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+    if (!l2) continue;
+    const t = clamp(((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2, 0, 1);
+    const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const d = Math.hypot(q[0] - x, q[1] - z);
+    if (!best || d < best.d) best = { d, q, half: st.width / 2 };
+  }
+  return best;
+};
+const child = (emoji, i) => {
+  const st = map.stops[i];
+  // the curb on the bus's right as it comes from home (forward (ux, uz): its right is (-uz, ux))
+  const off = st.width / 2 + 1.6;
+  return { kind: 'pickup', emoji, at: st.at, curb: [st.at[0] - st.dir[1] * off, st.at[1] + st.dir[0] * off] };
+};
+const visit = (id, emoji, kind = 'visit') => {
+  const place = placeOf(id).at;
+  const near = streetAt(...place);
+  const len = Math.hypot(place[0] - near.q[0], place[1] - near.q[1]) || 1;
+  const off = near.half + 1.8;
+  return { kind, id, emoji, at: near.q, curb: [near.q[0] + ((place[0] - near.q[0]) / len) * off, near.q[1] + ((place[1] - near.q[1]) / len) * off] };
+};
+const GOALS = [child('🧒', 0), child('👧', 1), child('🧑‍🦽', 2), visit('school', '🏫', 'school'),
+  visit('dad', '👨'), visit('synagogue', '🕍'), visit('bakery', '🥯'), visit('grandma', '👵'), visit('home', '🏠')];
+const SCHOOL = GOALS.findIndex((g) => g.kind === 'school');
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
 goalRing.rotation.x = -Math.PI / 2;
@@ -792,20 +868,56 @@ goalRing.renderOrder = 9;
 const goalBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 70, 20, 1, true),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.33, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 scene.add(goalRing, goalBeam);
+// each child is a picture standing on the sidewalk
+for (const g of GOALS) {
+  if (g.kind !== 'pickup') continue;
+  const c = document.createElement('canvas');
+  c.width = c.height = 192;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,.92)';
+  x.beginPath(); x.arc(96, 96, 92, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 8; x.strokeStyle = '#ffc400'; x.stroke();
+  x.font = '120px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(g.emoji, 96, 104);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  g.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false }));
+  g.sprite.center.set(0.5, 0);
+  g.sprite.renderOrder = 11;
+  scene.add(g.sprite);
+}
 const goalEl = document.getElementById('goal');
 const goalPic = document.getElementById('goalPic');
 const goalArrow = document.getElementById('goalArrow');
 const starsEl = document.querySelector('#stars span');
 const partyEl = document.getElementById('party');
-let goalIndex = 0, goalWait = 0;
-let stars = 0;
-try { stars = +localStorage.getItem('yoel-stars') || 0; } catch (e) { /* private browsing */ }
+const ridersEl = document.getElementById('riders');
+const prizeEl = document.getElementById('prize');
+const prizesEl = document.getElementById('prizes');
+const PRIZES = ['🍕', '🍝', '🍫'];
+const saved = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private browsing */ } };
+let stars = +saved('yoel-stars', 0) || 0;
+let prizes = saved('yoel-prizes', [0, 0, 0]);
+if (!Array.isArray(prizes) || prizes.length !== 3) prizes = [0, 0, 0];
+let goalIndex = (+saved('yoel-stop', 0) || 0) % GOALS.length, goalWait = 0;
+let riders = goalIndex <= SCHOOL ? GOALS.slice(0, goalIndex).filter((g) => g.kind === 'pickup') : [];   // the children on the bus
+let boarding = null;
 starsEl.textContent = stars;
-goalPic.textContent = GOALS[0].emoji;
-function party() {
+goalPic.textContent = GOALS[goalIndex].emoji;
+function showRiders() {
+  ridersEl.classList.toggle('on', riders.length > 0);
+  ridersEl.innerHTML = '🚌 ' + riders.map((r) => `<span>${r.emoji}</span>`).join('');
+}
+function showPrizes(fresh = -1) {
+  prizesEl.innerHTML = PRIZES.map((p, i) => `<div>${p} <b${i === fresh ? ' class="new"' : ''}>${prizes[i]}</b></div>`).join('');
+}
+showRiders();
+showPrizes();
+function party(prize) {
   for (let i = 0; i < 28; i++) {
     const el = document.createElement('span');
-    el.textContent = ['⭐', '🎉', '🚌', '💛'][i % 4];
+    el.textContent = ['⭐', '🎉', prize, '💛'][i % 4];
     const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 230;
     el.style.setProperty('--x', `${Math.cos(a) * r}px`);
     el.style.setProperty('--y', `${Math.sin(a) * r}px`);
@@ -816,6 +928,61 @@ function party() {
   goalEl.classList.add('pop');
   setTimeout(() => goalEl.classList.remove('pop'), 650);
 }
+// stars, and a treat he likes: pizza, pasta, chocolate, in turn
+function award(n = 1) {
+  stars += n;
+  save('yoel-stars', stars);
+  starsEl.textContent = stars;
+  const k = prizes.reduce((a, b) => a + b, 0) % PRIZES.length;
+  prizes[k] += 1;
+  save('yoel-prizes', prizes);
+  showPrizes(k);
+  prizeEl.textContent = PRIZES[k];
+  prizeEl.classList.remove('go');
+  void prizeEl.offsetWidth;
+  prizeEl.classList.add('go');
+  party(PRIZES[k]);
+  chime();
+}
+function nextGoal() {
+  goalIndex = (goalIndex + 1) % GOALS.length;
+  save('yoel-stop', goalIndex);
+  goalPic.textContent = GOALS[goalIndex].emoji;
+  goalWait = clock + 1.2;
+}
+// where the bus's door is (its right side, toward the front)
+const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading); return [state.x - 1.5 * c + 1.4 * s, state.z + 1.5 * s + 1.4 * c]; };
+const ease = (t) => t * t * (3 - 2 * t);
+function stand(sprite, x, z, hop = 0, size = 1) {
+  sprite.visible = size > 0.02;
+  sprite.position.set(x, ground + 0.25 + hop, z);
+  sprite.scale.set(3.6 * size, 3.6 * size, 1);
+}
+function boardingFrame() {
+  const b = boarding;
+  if (b.t0 === null) { if (Math.abs(state.speed) < 0.3) b.t0 = clock; return; }   // first the bus comes to a stop
+  const t = clock - b.t0;
+  const door = doorAt();
+  if (b.goal.kind === 'pickup') {
+    const u = clamp((t - 0.5) / 1.7, 0, 1), e = ease(u);
+    stand(b.goal.sprite, b.goal.curb[0] + (door[0] - b.goal.curb[0]) * e, b.goal.curb[1] + (door[1] - b.goal.curb[1]) * e,
+      Math.abs(Math.sin(u * Math.PI * 4)) * 0.45, u > 0.85 ? (1 - u) / 0.15 : 1);
+    if (u >= 1 && !b.done) { b.done = true; riders.push(b.goal); showRiders(); award(1); }
+    if (t > 2.9) { boarding = null; nextGoal(); }
+    return;
+  }
+  // the school: the children get off one after another and go in
+  const n = b.riders.length;
+  b.riders.forEach((r, i) => {
+    const u = clamp((t - 0.5 - i * 0.7) / 1.3, 0, 1), e = ease(u);
+    const to = [b.goal.curb[0] + (i - (n - 1) / 2) * 2.2 * b.along[0], b.goal.curb[1] + (i - (n - 1) / 2) * 2.2 * b.along[1]];
+    stand(r.sprite, door[0] + (to[0] - door[0]) * e, door[1] + (to[1] - door[1]) * e, Math.abs(Math.sin(u * Math.PI * 4)) * 0.45, u > 0 ? Math.min(1, u / 0.15) : 0);
+    if (u > 0 && riders.includes(r)) { riders = riders.filter((x) => x !== r); showRiders(); }
+  });
+  const end = 0.5 + Math.max(0, n - 1) * 0.7 + 1.3;
+  if (t > end && !b.done) { b.done = true; award(Math.max(1, n)); }
+  if (t > end + 1.4) { b.riders.forEach((r) => { r.sprite.visible = false; }); boarding = null; nextGoal(); }
+}
 function goalFrame() {
   const g = GOALS[goalIndex];
   const dx = g.at[0] - state.x, dz = g.at[1] - state.z;
@@ -825,15 +992,19 @@ function goalFrame() {
   goalRing.position.set(g.at[0], ground + 0.4, g.at[1]);
   goalRing.scale.set(pulse, pulse, 1);
   goalBeam.position.set(g.at[0], ground + 35, g.at[1]);
+  // the children still to pick up wait on the sidewalk, the next one waving
+  GOALS.forEach((k, i) => {
+    if (k.kind !== 'pickup' || (boarding && (boarding.goal === k || boarding.riders?.includes(k)))) return;
+    const waiting = goalIndex <= SCHOOL && i >= goalIndex;
+    if (waiting) stand(k.sprite, k.curb[0], k.curb[1], i === goalIndex ? Math.abs(Math.sin(clock * 5)) * 0.5 : 0);
+    else k.sprite.visible = false;
+  });
+  stopArm.rotation.y += ((boarding && boarding.t0 !== null ? -Math.PI / 2 : 0) - stopArm.rotation.y) * 0.18;
+  if (boarding) { boardingFrame(); return; }
   if (clock > goalWait && Math.hypot(dx, dz) < 9) {
-    stars += 1;
-    try { localStorage.setItem('yoel-stars', stars); } catch (e) { /* private browsing */ }
-    starsEl.textContent = stars;
-    party();
-    chime();
-    goalIndex = (goalIndex + 1) % GOALS.length;
-    goalPic.textContent = GOALS[goalIndex].emoji;
-    goalWait = clock + 1.5;
+    if (g.kind === 'visit') { award(1); nextGoal(); return; }
+    const len = Math.hypot(g.curb[0] - g.at[0], g.curb[1] - g.at[1]) || 1;
+    boarding = { goal: g, t0: null, done: false, riders: g.kind === 'school' ? [...riders] : null, along: [-(g.curb[1] - g.at[1]) / len, (g.curb[0] - g.at[0]) / len] };
   }
 }
 
@@ -1038,7 +1209,8 @@ function frame(now) {
   soundFrame();
   speedEl.textContent = Math.round(Math.abs(state.speed) * 2.237);
   const stopped = Math.abs(state.speed) < 0.3;
-  flashers.forEach((l, i) => l.material.color.setHex(stopped && Math.floor(clock * 2.5 + (i % 2)) % 2 ? 0x5a1d12 : l.userData.hex));
+  // stopped: the warning lights blink in turn; at a stop with children, fast
+  flashers.forEach((l, i) => l.material.color.setHex(stopped && Math.floor(clock * (boarding ? 6 : 2.5) + (i % 2)) % 2 ? 0x5a1d12 : l.userData.hex));
   markers.forEach((m, i) => { m.position.y = m.userData.y + Math.sin(clock * 2 + i) * 0.6; });
   if (train) {
     const { pts } = train.userData;
@@ -1066,7 +1238,8 @@ window.__game = {
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
-  tick: (n = 1) => { for (let i = 0; i < n; i++) { goalFrame(); follow(1 / 60); draw(performance.now()); } },
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); follow(1 / 60); draw(performance.now()); } },
+  job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
   goals: GOALS, stick,
 };
 // On this computer only (localhost), a key can come in after the # of the address: it is kept for this tab and never written to a file.
