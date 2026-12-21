@@ -710,8 +710,9 @@ function drive(dt) {
   } else {
     state.x = x; state.z = z; state.heading = heading;
   }
-  const g = groundAt ? groundAt(state.x, state.z) : null;
-  if (g !== null) ground += (g - ground) * 0.3;
+  // the bus rides on Google's street once it is in place (never on the coarse first tiles, which are far off)
+  const g = groundReady ? groundAt(state.x, state.z) : null;
+  if (g !== null && Math.abs(g - ground) < 8) ground += (g - ground) * 0.3;
   bus.position.set(state.x, ground, state.z);
   bus.rotation.y = state.heading;
 }
@@ -740,7 +741,7 @@ function follow(dt) {
 
 // ---------- the other look: Google's 3D photo model of the city (needs a key in key.js, and internet) ----------
 // Open the page with ?look=google. Google's tiles are streamed and never saved; its logo and credits stay on screen.
-let groundAt = null;
+let groundAt = null, groundReady = false;
 async function startGoogle(key) {
   const [{ TilesRenderer }, corePlugins, threePlugins, { DRACOLoader }] = await Promise.all([
     import('3d-tiles-renderer'),
@@ -786,8 +787,10 @@ async function startGoogle(key) {
     tiles.update();
     if (!levelled) {
       // put the street in front of the house at height 0, then show Google's city in place of the drawn one
+      // wait for the sharp tiles: the first, coarse ones put the ground kilometres off
       const y = groundAt(state.x, state.z);
-      if (y !== null) { turn.position.y -= y; levelled = true; world.visible = false; scene.fog.near = 500; scene.fog.far = 1500; }
+      const busy = tiles.stats.downloading + tiles.stats.parsing;
+      if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; levelled = true; groundReady = true; world.visible = false; scene.fog.near = 500; scene.fog.far = 1500; }
     }
     if (now - lastCredit > 1500) {
       lastCredit = now;
@@ -841,8 +844,14 @@ window.__game = {
   place: (x, z, heading) => { Object.assign(state, { x, z, heading, speed: 0 }); camReady = false; },
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
+  // draw frames by hand (a tab that isn't on screen gets none of its own)
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { follow(1 / 60); if (googleFrame) googleFrame(performance.now()); renderer.render(scene, camera); } },
 };
-if (GOOGLE && window.GOOGLE_TILES_KEY) startGoogle(window.GOOGLE_TILES_KEY).catch((e) => console.warn('Google look did not start', e));
+// On this computer only (localhost), a key can come in after the # of the address: it is kept for this tab and never written to a file.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+if (LOCAL && location.hash.startsWith('#k=')) { sessionStorage.setItem('tiles-key', location.hash.slice(3)); history.replaceState(null, '', location.pathname + location.search); }
+const TILES_KEY = window.GOOGLE_TILES_KEY || (LOCAL && sessionStorage.getItem('tiles-key')) || '';
+if (GOOGLE && TILES_KEY) startGoogle(TILES_KEY).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); });
 </script>
 </body>
 </html>
