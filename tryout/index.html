@@ -1056,8 +1056,7 @@ async function loadFaces() {
   for (const g of GOALS) {
     if (!g.face || !faces[g.face]) continue;
     const img = new Image();
-    img.src = faces[g.face];
-    await img.decode();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = faces[g.face]; });   // not decode(): that can wait for a frame that a tab in the background never draws
     g.img = img;
     if (g.sprite) { g.sprite.material.map.dispose(); g.sprite.material.map = childPicture(g); }
     else marker(placeOf(g.id), g.emoji, g.color, img);
