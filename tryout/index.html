@@ -723,24 +723,27 @@ const camLook = new THREE.Vector3();
 let camReady = false;
 function follow(dt) {
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
-  let back = 15;
-  while (back > 5 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
-  const high = world.visible ? 7.2 : 11;   // a little higher over Google's city, where the streets are rougher
-  const want = new THREE.Vector3(state.x - s * back, ground + high + (15 - back) * 0.45, state.z - c * back);
-  const look = new THREE.Vector3(state.x + s * 9, ground + 1.8, state.z + c * 9);
+  // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
+  const above = !world.visible;
+  let back = above ? 30 : 15;
+  while (!above && back > 5 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
+  const high = above ? 26 : 7.2 + (15 - back) * 0.45;
+  const ahead = above ? 14 : 9;
+  const want = new THREE.Vector3(state.x - s * back, ground + high, state.z - c * back);
+  const look = new THREE.Vector3(state.x + s * ahead, ground + 1.8, state.z + c * ahead);
   const k = camReady ? Math.min(1, dt * 3.2) : 1;
   camPos.lerp(want, k);
   camLook.lerp(look, camReady ? Math.min(1, dt * 5) : 1);
   camReady = true;
   const fixed = window.__game && window.__game.fixed;
-  if (insideBuilding(camPos.x, camPos.z)) camPos.copy(want);
+  if (!above && insideBuilding(camPos.x, camPos.z)) camPos.copy(want);
   if (!fixed) clearView(camPos.x, camPos.z, state.x, state.z);
   camera.position.copy(fixed ? new THREE.Vector3(...fixed.pos) : camPos);
   camera.lookAt(fixed ? new THREE.Vector3(...fixed.look) : camLook);
 }
 
 // ---------- the other look: Google's 3D photo model of the city (needs a key in key.js, and internet) ----------
-// Open the page with ?look=google. Google's tiles are streamed and never saved; its logo and credits stay on screen.
+// Google's tiles are streamed and never saved; its logo and credits stay on screen.
 let groundAt = null, groundReady = false;
 async function startGoogle(key) {
   const [{ TilesRenderer }, corePlugins, threePlugins, { DRACOLoader }] = await Promise.all([
@@ -756,7 +759,10 @@ async function startGoogle(key) {
   }));
   tiles.registerPlugin(new threePlugins.TileCompressionPlugin());
   tiles.registerPlugin(new threePlugins.ReorientationPlugin({ lat: (map.home.lat * Math.PI) / 180, lon: (map.home.lon * Math.PI) / 180, height: 0 }));
-  tiles.errorTarget = 10;
+  // phones and tablets: a little less detail and far less memory, so the page isn't closed by the device
+  const touch = matchMedia('(pointer: coarse)').matches;
+  tiles.errorTarget = touch ? 16 : 10;
+  if (touch) { tiles.lruCache.minBytesSize = 90 * 2 ** 20; tiles.lruCache.maxBytesSize = 140 * 2 ** 20; tiles.lruCache.minSize = 600; tiles.lruCache.maxSize = 900; }
   tiles.setCamera(camera);
   tiles.setResolutionFromRenderer(camera, renderer);
   // the library puts X to the west and Z to the north; this game has X east and Z south
@@ -800,7 +806,8 @@ async function startGoogle(key) {
   window.__game.tiles = tiles;
 }
 let googleFrame = null;
-const GOOGLE = new URLSearchParams(location.search).get('look') === 'google';
+// Google's look whenever there is a key; ?look=drawn shows the drawn city
+const GOOGLE = new URLSearchParams(location.search).get('look') !== 'drawn';
 
 // ---------- loop ----------
 const speedEl = document.getElementById('speed');
