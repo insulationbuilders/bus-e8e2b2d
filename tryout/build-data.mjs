@@ -4,6 +4,9 @@ import path from 'node:path';
 
 const HOME = { lon: -73.974147, lat: 40.611454 };
 const BOX = { w: -73.9785, e: -73.9698, s: 40.6083, n: 40.6146 };
+// Buildings and streets reach further than the photo (the bakery to the north, the synagogue on Ocean Parkway):
+// data/footprints.json and data/streets.json are downloaded for this box.
+const DATA_BOX = { w: -73.9785, e: -73.965, s: 40.6075, n: 40.618 };
 const INNER = { w: -73.9758, e: -73.9706, s: 40.6102, n: 40.6134 };
 const TILES = 'https://tiles.arcgis.com/tiles/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Orthos_2024/MapServer/tile';
 const FT = 0.3048;
@@ -67,7 +70,7 @@ for (const f of footprints) {
 const rows = JSON.parse(fs.readFileSync('data/streets.json', 'utf8'));
 const streets = [];
 for (const r of rows) {
-  if (r.stname_label === 'ALLEY') continue;
+  if (r.stname_label === 'ALLEY' || /BIKE PATH/.test(r.stname_label || '')) continue;
   for (const line of r.the_geom.coordinates) {
     streets.push({
       name: r.stname_label,
@@ -83,6 +86,8 @@ const tiles = [...(await tilesFor(BOX, 19)), ...(await tilesFor(INNER, 20))];
 const places = [
   { id: 'home', label: 'Home', at: local([-73.974147, 40.611454]) },
   { id: 'grandma', label: 'Grandma', at: local([-73.971792, 40.612322]) },
+  { id: 'bakery', label: 'Bakery', at: local([-73.970589, 40.616661]) },
+  { id: 'synagogue', label: 'Synagogue', at: local([-73.966975, 40.608915]) },
 ];
 
 fs.writeFileSync('data/map.json', JSON.stringify({ home: HOME, buildings, streets, tiles, places }));
