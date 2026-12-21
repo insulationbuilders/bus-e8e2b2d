@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Yoel's Bus (try-out)</title>
-<meta name="claude:search" content="A try-out of a 3D driving game: drive a yellow school bus around real city blocks with one thumb on a joystick, pick up the children waiting at the stops, take them to school, visit the family's places, collect stars and treats. Nothing can crash; the bus only comes to a soft stop.">
+<meta name="claude:search" content="A try-out of a 3D driving game: drive a yellow school bus around real city blocks with one thumb on a joystick, pick up the children waiting at the stops, take them to school, visit the family's places, collect stars and treats. A button switches from the bus to a drone that flies over the roofs. Nothing can crash; the bus only comes to a soft stop.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -31,11 +31,15 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
-  #horn, #mute { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+  #horn, #mute, #fly { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
   #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
     background: #ff9f0a; font-size: 38px; }
   #horn.on { animation: honk .45s ease-out; }
+  #fly { right: calc(24px + env(safe-area-inset-right)); bottom: calc(138px + env(safe-area-inset-bottom)); width: 62px; height: 62px;
+    background: #0a84ff; font-size: 30px; }
+  #fly.on { background: #ffc400; }
+  #fly svg { width: 36px; height: 36px; }
   @keyframes honk { 30% { transform: scale(1.35); box-shadow: 0 0 0 18px rgba(255, 159, 10, .35); } }
   #mute { left: calc(18px + env(safe-area-inset-left)); top: calc(64px + env(safe-area-inset-top)); width: 46px; height: 46px;
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
@@ -72,6 +76,7 @@
 <div id="prize"></div>
 <div id="prizes"></div>
 <div id="horn">📣</div>
+<div id="fly"></div>
 <div id="mute">🔊</div>
 <div id="speed">0</div>
 <script src="key.js"></script>
@@ -724,7 +729,7 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  if (stick.id !== null || (e.target.closest && e.target.closest('#horn, #mute'))) return;
+  if (stick.id !== null || (e.target.closest && e.target.closest('#horn, #mute, #fly'))) return;
   stick.id = e.pointerId;
   stick.x0 = clamp(e.clientX, 80, innerWidth - 80);
   stick.y0 = clamp(e.clientY, 80, innerHeight - 80);
@@ -783,8 +788,8 @@ const LIMIT = { x0: -385, x1: 2925, z0: -980, z1: 455 };
 let ground = 0;
 function drive(dt) {
   readInput();
-  if (boarding) {
-    // at a stop the bus brakes by itself and waits until the children are on or off
+  if (boarding || mode !== 'bus') {
+    // at a stop the bus brakes by itself and waits until the children are on or off; it also waits while the drone flies
     input.gas = 0; input.brake = 0; input.steer = 0;
     state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 15 * dt);
   }
@@ -987,7 +992,8 @@ function goalFrame() {
   const g = GOALS[goalIndex];
   const dx = g.at[0] - state.x, dz = g.at[1] - state.z;
   // heading grows to the left, a page turns to the right: so the arrow turns the other way
-  goalArrow.style.transform = `rotate(${state.heading - Math.atan2(dx, dz)}rad)`;
+  const me = mode === 'bus' ? state : drone;
+  goalArrow.style.transform = `rotate(${me.heading - Math.atan2(g.at[0] - me.x, g.at[1] - me.z)}rad)`;
   const pulse = 1 + Math.sin(clock * 4) * 0.12;
   goalRing.position.set(g.at[0], ground + 0.4, g.at[1]);
   goalRing.scale.set(pulse, pulse, 1);
@@ -1001,11 +1007,86 @@ function goalFrame() {
   });
   stopArm.rotation.y += ((boarding && boarding.t0 !== null ? -Math.PI / 2 : 0) - stopArm.rotation.y) * 0.18;
   if (boarding) { boardingFrame(); return; }
-  if (clock > goalWait && Math.hypot(dx, dz) < 9) {
+  if (mode === 'bus' && clock > goalWait && Math.hypot(dx, dz) < 9) {
     if (g.kind === 'visit') { award(1); nextGoal(); return; }
     const len = Math.hypot(g.curb[0] - g.at[0], g.curb[1] - g.at[1]) || 1;
     boarding = { goal: g, t0: null, done: false, riders: g.kind === 'school' ? [...riders] : null, along: [-(g.curb[1] - g.at[1]) / len, (g.curb[0] - g.at[0]) / len] };
   }
+}
+
+// ---------- fly mode: a drone takes off from the bus ----------
+// One button switches. The bus stays parked and the drone flies over the roofs with the same joystick (up = go, sideways = turn,
+// down = back), always at one height, so there is nothing it can hit. Switching back, it flies home to the bus and lands on it.
+const FLY_HEIGHT = 42, FLY_MAX = 24;
+const drone = { x: 0, z: 0, y: 0, heading: 0, speed: 0, turn: 0 };
+let mode = 'bus';   // 'bus' | 'drone' | 'landing'
+const droneModel = new THREE.Group();
+const rotors = [];
+{
+  const dark = new THREE.MeshLambertMaterial({ color: 0x24272c });
+  const yellow = new THREE.MeshLambertMaterial({ color: 0xffc400 });
+  const blade = new THREE.MeshBasicMaterial({ color: 0xe6e9ed, transparent: true, opacity: 0.8 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); droneModel.add(m); return m; };
+  add(new THREE.BoxGeometry(1.1, 0.34, 1.5), yellow, 0, 0, 0);
+  add(new THREE.BoxGeometry(0.8, 0.2, 0.9), dark, 0, 0.26, 0);
+  add(new THREE.SphereGeometry(0.22, 12, 8), dark, 0, -0.26, 0.55);                                               // the camera under its nose
+  add(new THREE.BoxGeometry(0.34, 0.14, 0.08), new THREE.MeshBasicMaterial({ color: 0xff3b30 }), 0, 0.02, 0.77);   // a red light in front
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    add(new THREE.BoxGeometry(0.16, 0.1, 1.9), dark, sx * 0.75, 0.05, sz * 0.75).rotation.y = sx * sz > 0 ? Math.PI / 4 : -Math.PI / 4;
+    add(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 10), dark, sx * 1.35, 0.15, sz * 1.35);
+    rotors.push(add(new THREE.BoxGeometry(1.8, 0.03, 0.17), blade, sx * 1.35, 0.33, sz * 1.35));
+  }
+  droneModel.scale.setScalar(1.8);   // toy-sized would be a dot from the camera
+  droneModel.visible = false;
+  scene.add(droneModel);
+}
+const droneShadow = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthTest: false, fog: false }));
+droneShadow.rotation.x = -Math.PI / 2;
+droneShadow.renderOrder = 8;
+droneShadow.visible = false;
+scene.add(droneShadow);
+const flyEl = document.getElementById('fly');
+const DRONE_ICON = '<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M11 11 29 29M29 11 11 29"/><circle cx="9" cy="9" r="6"/><circle cx="31" cy="9" r="6"/><circle cx="9" cy="31" r="6"/><circle cx="31" cy="31" r="6"/><rect x="15" y="15" width="10" height="10" rx="2.5" fill="#fff" stroke="none"/></svg>';
+function showFly() {
+  flyEl.innerHTML = mode === 'bus' ? DRONE_ICON : '🚌';   // the picture is what a tap gives him
+  flyEl.classList.toggle('on', mode !== 'bus');
+}
+showFly();
+function toggleFly() {
+  if (boarding || mode === 'landing') return;   // not while children are getting on or off
+  if (mode === 'bus') {
+    Object.assign(drone, { x: state.x, z: state.z, y: ground + 3.4, heading: state.heading, speed: 0, turn: 0 });
+    mode = 'drone';
+    droneModel.visible = droneShadow.visible = true;
+  } else mode = 'landing';
+  showFly();
+}
+flyEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); toggleFly(); });
+function droneFrame(dt) {
+  if (mode === 'bus') return;
+  if (mode === 'drone') {
+    readInput();
+    drone.turn += (input.steer - drone.turn) * Math.min(1, dt * 5);
+    const want = input.gas ? FLY_MAX * (0.3 + 0.7 * Math.min(1, input.gas)) : input.brake ? -8 : 0;   // let go and it hovers
+    drone.speed += clamp(want - drone.speed, -14 * dt, 10 * dt);
+    drone.heading -= drone.turn * 1.5 * dt;
+    drone.x = clamp(drone.x + Math.sin(drone.heading) * drone.speed * dt, LIMIT.x0, LIMIT.x1);
+    drone.z = clamp(drone.z + Math.cos(drone.heading) * drone.speed * dt, LIMIT.z0, LIMIT.z1);
+    drone.y += clamp(ground + FLY_HEIGHT - drone.y, -14 * dt, 14 * dt);
+  } else {
+    // home to the bus, then down onto its roof
+    const dx = state.x - drone.x, dz = state.z - drone.z, d = Math.hypot(dx, dz);
+    const step = Math.min(d, Math.max(40, d * 1.5) * dt);
+    if (d > 0.01) { drone.x += (dx / d) * step; drone.z += (dz / d) * step; }
+    if (d > 6) drone.heading = Math.atan2(dx, dz);
+    drone.speed = 0; drone.turn = 0;
+    if (d < 8) drone.y += clamp(ground + 3.4 - drone.y, -22 * dt, 22 * dt);
+    if (d < 0.5 && drone.y < ground + 3.6) { mode = 'bus'; droneModel.visible = droneShadow.visible = false; showFly(); }
+  }
+  droneModel.position.set(drone.x, drone.y, drone.z);
+  droneModel.rotation.set((drone.speed / FLY_MAX) * 0.28, drone.heading, drone.turn * 0.3, 'YXZ');   // it leans the way it goes
+  rotors.forEach((r, i) => { r.rotation.y += dt * (38 + i * 2); });
+  droneShadow.position.set(drone.x, ground + 0.35, drone.z);
 }
 
 // ---------- camera: behind and above the bus ----------
@@ -1013,6 +1094,17 @@ const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 let camReady = false;
 function follow(dt) {
+  if (mode !== 'bus') {
+    // flying: behind and above the drone, looking down and ahead over the roofs
+    const s = Math.sin(drone.heading), c = Math.cos(drone.heading);
+    camPos.lerp(new THREE.Vector3(drone.x - s * 24, drone.y + 13, drone.z - c * 24), camReady ? Math.min(1, dt * 3.2) : 1);
+    camLook.lerp(new THREE.Vector3(drone.x + s * 26, drone.y - 16, drone.z + c * 26), camReady ? Math.min(1, dt * 5) : 1);
+    camReady = true;
+    const fixed = window.__game && window.__game.fixed;
+    camera.position.copy(fixed ? new THREE.Vector3(...fixed.pos) : camPos);
+    camera.lookAt(fixed ? new THREE.Vector3(...fixed.look) : camLook);
+    return;
+  }
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
   // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
   const above = !world.visible;
@@ -1155,13 +1247,14 @@ function honk() {
 function soundFrame() {
   const ctx = sound.ctx;
   if (!ctx) return;
-  const v = Math.abs(state.speed), now = ctx.currentTime;
-  const f = 46 + v * 7.5 + (input.gas ? 6 : 0);
+  const flying = mode !== 'bus';   // the drone buzzes higher than the bus's engine
+  const v = Math.abs(flying ? drone.speed : state.speed), now = ctx.currentTime;
+  const f = flying ? 150 + v * 5 : 46 + v * 7.5 + (input.gas ? 6 : 0);
   sound.voices.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(f * ratio, now, 0.08));
-  sound.filter.frequency.setTargetAtTime(240 + v * 55 + (input.gas ? 120 : 0), now, 0.1);
-  sound.engine.gain.setTargetAtTime(0.1 + v * 0.008 + (input.gas ? 0.05 : 0), now, 0.15);
+  sound.filter.frequency.setTargetAtTime(flying ? 1100 + v * 30 : 240 + v * 55 + (input.gas ? 120 : 0), now, 0.1);
+  sound.engine.gain.setTargetAtTime(flying ? 0.06 + v * 0.002 : 0.1 + v * 0.008 + (input.gas ? 0.05 : 0), now, 0.15);
   // backing up: the beeper every real bus has
-  if (state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
+  if (!flying && state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
 }
 hornEl.addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
 muteEl.addEventListener('pointerdown', (e) => {
@@ -1178,6 +1271,7 @@ document.addEventListener('visibilitychange', () => { if (sound.ctx) sound.ctx[d
 
 // ---------- loop ----------
 bus.traverse((o) => o.layers.set(1));
+droneModel.traverse((o) => o.layers.set(1));
 skyLight.layers.enableAll();
 sun.layers.enableAll();
 function draw(now) {
@@ -1203,11 +1297,12 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   clock += dt;
+  droneFrame(dt);
   drive(dt);
   follow(dt);
   goalFrame();
   soundFrame();
-  speedEl.textContent = Math.round(Math.abs(state.speed) * 2.237);
+  speedEl.textContent = Math.round(Math.abs(mode === 'bus' ? state.speed : drone.speed) * 2.237);
   const stopped = Math.abs(state.speed) < 0.3;
   // stopped: the warning lights blink in turn; at a stop with children, fast
   flashers.forEach((l, i) => l.material.color.setHex(stopped && Math.floor(clock * (boarding ? 6 : 2.5) + (i % 2)) % 2 ? 0x5a1d12 : l.userData.hex));
@@ -1233,6 +1328,8 @@ setTimeout(() => document.getElementById('loading').remove(), 600);
 window.__game = {
   state, camera, renderer, scene,
   hold: (v) => { override = v; },
+  fly: toggleFly, drone, mode: () => mode,
+  flyStep: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) { droneFrame(1 / 60); drive(1 / 60); } override = null; },
   wait: (seconds) => { clock += seconds; },   // a hidden test window gets no frames, so its clock stands still
   place: (x, z, heading) => { Object.assign(state, { x, z, heading, speed: 0 }); camReady = false; },
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
