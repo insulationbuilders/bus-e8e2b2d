@@ -240,6 +240,7 @@ function addWall(a, c, y0, y1, col, n, rows, u0 = 0) {
 }
 
 const PHOTO = map.tiles.find((t) => t.z === 19);
+const plainRoof = [];   // the map now reaches past the photo: roofs out there are plain
 for (const b of map.buildings) {
   const k = hash(b.bin);
   const h = Math.max(b.h, 2.6);
@@ -261,8 +262,10 @@ for (const b of map.buildings) {
     else addWall(a, c, 0, h, col, n, floors);
   }
   const tris = THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), []);
+  const inPhoto = ring.every((q) => q[0] > PHOTO.x0 && q[0] < PHOTO.x1 && q[1] > PHOTO.z0 && q[1] < PHOTO.z1);
   for (const t of tris) {
     for (const i of t) {
+      if (!inPhoto) { plainRoof.push(ring[i][0], h, ring[i][1]); continue; }
       roof.pos.push(ring[i][0], h, ring[i][1]);
       roof.uv.push((ring[i][0] - PHOTO.x0) / (PHOTO.x1 - PHOTO.x0), 1 - (ring[i][1] - PHOTO.z0) / (PHOTO.z1 - PHOTO.z0));
     }
@@ -323,6 +326,9 @@ for (const b of map.buildings) {
   r.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
   r.setAttribute('uv', new THREE.Float32BufferAttribute(roof.uv, 2));
   world.add(new THREE.Mesh(r, new THREE.MeshBasicMaterial({ map: textures.get(PHOTO.file), side: THREE.DoubleSide })));
+  const pr = new THREE.BufferGeometry();
+  pr.setAttribute('position', new THREE.Float32BufferAttribute(plainRoof, 3));
+  world.add(new THREE.Mesh(pr, new THREE.MeshBasicMaterial({ color: 0x8f8f8a, side: THREE.DoubleSide })));
 }
 
 function pointIn(ring, x, z) {
@@ -517,6 +523,8 @@ function roofAt(x, z) {
 const placeOf = (id) => map.places.find((p) => p.id === id);
 marker(placeOf('home'), '🏠', '#ff9f0a');
 marker(placeOf('grandma'), '👵', '#ff375f');
+marker(placeOf('bakery'), '🥐', '#bf5af2');
+marker(placeOf('synagogue'), '🕍', '#0a84ff');
 
 // ---------- street name signs ----------
 {
@@ -729,7 +737,7 @@ const blocked = (x, z, heading) => {
   const s = Math.sin(heading), c = Math.cos(heading);
   return HULL.some(([lx, lz]) => { const px = x + lx * c + lz * s, pz = z - lx * s + lz * c; return insideBuilding(px, pz) || (world.visible && insideCar(px, pz)); });
 };
-const LIMIT = { x0: -360, x1: 370, z0: -345, z1: 335 };
+const LIMIT = { x0: -385, x1: 770, z0: -730, z1: 435 };
 
 let ground = 0;
 function drive(dt) {
@@ -776,7 +784,7 @@ const nearestStreet = (x, z) => {
   }
   return best.q;
 };
-const GOALS = [{ id: 'grandma', emoji: '👵' }, { id: 'home', emoji: '🏠' }].map((g) => ({ ...g, at: nearestStreet(...placeOf(g.id).at) }));
+const GOALS = [{ id: 'grandma', emoji: '👵' }, { id: 'bakery', emoji: '🥐' }, { id: 'synagogue', emoji: '🕍' }, { id: 'home', emoji: '🏠' }].map((g) => ({ ...g, at: nearestStreet(...placeOf(g.id).at) }));
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
 goalRing.rotation.x = -Math.PI / 2;
@@ -1053,6 +1061,7 @@ setTimeout(() => document.getElementById('loading').remove(), 600);
 window.__game = {
   state, camera, renderer, scene,
   hold: (v) => { override = v; },
+  wait: (seconds) => { clock += seconds; },   // a hidden test window gets no frames, so its clock stands still
   place: (x, z, heading) => { Object.assign(state, { x, z, heading, speed: 0 }); camReady = false; },
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
