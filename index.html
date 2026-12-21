@@ -523,7 +523,7 @@ function roofAt(x, z) {
 const placeOf = (id) => map.places.find((p) => p.id === id);
 marker(placeOf('home'), '🏠', '#ff9f0a');
 marker(placeOf('grandma'), '👵', '#ff375f');
-marker(placeOf('bakery'), '🥐', '#bf5af2');
+marker(placeOf('bakery'), '🥯', '#bf5af2');
 marker(placeOf('synagogue'), '🕍', '#0a84ff');
 
 // ---------- street name signs ----------
@@ -784,7 +784,7 @@ const nearestStreet = (x, z) => {
   }
   return best.q;
 };
-const GOALS = [{ id: 'grandma', emoji: '👵' }, { id: 'bakery', emoji: '🥐' }, { id: 'synagogue', emoji: '🕍' }, { id: 'home', emoji: '🏠' }].map((g) => ({ ...g, at: nearestStreet(...placeOf(g.id).at) }));
+const GOALS = [{ id: 'grandma', emoji: '👵' }, { id: 'bakery', emoji: '🥯' }, { id: 'synagogue', emoji: '🕍' }, { id: 'home', emoji: '🏠' }].map((g) => ({ ...g, at: nearestStreet(...placeOf(g.id).at) }));
 const goalRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 6, 48),
   new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide, fog: false }));
 goalRing.rotation.x = -Math.PI / 2;
