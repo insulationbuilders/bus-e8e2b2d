@@ -34,7 +34,7 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
-  #horn, #mute, #fly, #car { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+  #horn, #mute, #fly, #car, #look { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
   #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
     background: #ff9f0a; font-size: 38px; }
@@ -58,6 +58,10 @@
   @keyframes honk { 30% { transform: scale(1.35); box-shadow: 0 0 0 18px rgba(255, 159, 10, .35); } }
   #mute { left: calc(18px + env(safe-area-inset-left)); top: calc(64px + env(safe-area-inset-top)); width: 46px; height: 46px;
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
+  #look { left: calc(18px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); width: 46px; height: 46px;
+    background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; display: none; }
+  #look.wait { animation: wait 1s ease-in-out infinite; }
+  @keyframes wait { 50% { opacity: .35; } }
   #riders { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); display: none;
     background: rgba(255, 255, 255, .92); border-radius: 18px; padding: 4px 10px; font-size: 26px; pointer-events: none; }
   #riders.on { display: block; }
@@ -95,6 +99,7 @@
 <div id="car"></div>
 <div id="garage"></div>
 <div id="mute">🔊</div>
+<div id="look"></div>
 <div id="speed">0</div>
 <script src="key.js"></script>
 <script type="importmap">{ "imports": {
@@ -385,8 +390,10 @@ const insideBuilding = (x, z) => insideAny(grid, x, z);
 const insideCar = (x, z) => insideAny(carGrid, x, z);
 
 // ---------- trees along the sidewalks ----------
+// Off: the drawn city is shown without trees (the owner's ask), so the street and the houses are in plain view.
+const TREES = false;
 let clearView = () => {};
-{
+if (TREES) {
   const spots = [];
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -969,7 +976,7 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage');
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look');
   if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
   if (stick.id !== null || button) return;
   stick.id = e.pointerId;
@@ -1027,7 +1034,22 @@ const blocked = (x, z, heading) => {
 };
 const LIMIT = { x0: -385, x1: 2925, z0: -980, z1: 455 };
 
-let ground = 0;
+let ground = 0, groundLost = 0;
+// the street's height under the vehicle in Google's city, found from low down first so a roof, a tree or the train line isn't taken for it
+// Five spots round the vehicle, and not the lowest but the next one up: a car in Google's photo or a hole doesn't decide it.
+function resetGround() {
+  if (!groundAt) return;
+  const s = Math.sin(state.heading), c = Math.cos(state.heading);
+  const found = [];
+  for (const [dx, dz] of [[0, 0], [s * 4, c * 4], [-s * 4, -c * 4], [c * 2.2, -s * 2.2], [-c * 2.2, s * 2.2]]) {
+    for (const from of [2, 5, 9, 14, 20, 30, 400]) {
+      const y = groundAt(state.x + dx, state.z + dz, from);
+      if (y !== null) { found.push(y); break; }
+    }
+  }
+  found.sort((a, b) => a - b);
+  if (found.length) ground = found[Math.min(1, found.length - 1)];
+}
 function drive(dt) {
   readInput();
   if (boarding || mode !== 'bus') {
@@ -1058,7 +1080,8 @@ function drive(dt) {
   // Looked for from just above the bus, and only small steps count: a roof, a tree or the train line overhead is not the street
   // (the bus used to climb onto houses).
   const g = groundReady ? groundAt(state.x, state.z, ground + 2.5) : null;
-  if (g !== null && Math.abs(g - ground) < 0.7) ground += (g - ground) * 0.15;
+  if (g !== null && Math.abs(g - ground) < 0.7) { ground += (g - ground) * 0.15; groundLost = 0; }
+  else if (groundReady && (groundLost += dt) > 2) { resetGround(); groundLost = 0; }   // lost the street for a while: find it again
   const m = vehicle.model;
   m.position.set(state.x, ground, state.z);
   // the bike leans into its turns
@@ -1606,12 +1629,16 @@ async function startGoogle(key) {
   const turn = new THREE.Group();
   turn.rotation.y = Math.PI;
   turn.add(tiles.group);
+  turn.visible = false;
   scene.add(turn);
+  google.turn = turn;
 
   const credit = document.createElement('div');
   credit.id = 'credit';
   credit.innerHTML = '<img alt="Google" src="https://www.gstatic.com/images/branding/googlelogo/1x/googlelogo_light_color_68x28dp.png"><span></span>';
+  credit.style.display = 'none';
   document.body.append(credit);
+  google.credit = credit;
 
   const ray = new THREE.Raycaster();
   ray.firstHitOnly = true;
@@ -1633,7 +1660,7 @@ async function startGoogle(key) {
       // wait for the sharp tiles: the first, coarse ones put the ground kilometres off
       const y = groundAt(state.x, state.z);
       const busy = tiles.stats.downloading + tiles.stats.parsing;
-      if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; levelled = true; groundReady = true; world.visible = false; fit(); scene.fog.near = 500; scene.fog.far = 1500; }
+      if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; turn.updateMatrixWorld(true); levelled = true; google.ready = true; showLook(); }
     }
     if (now - lastCredit > 1500) {
       lastCredit = now;
@@ -1643,8 +1670,34 @@ async function startGoogle(key) {
   window.__game.tiles = tiles;
 }
 let googleFrame = null;
-// Google's look whenever there is a key; ?look=drawn shows the drawn city
-const GOOGLE = new URLSearchParams(location.search).get('look') !== 'drawn';
+// Two looks, one button: Google's real city (photos from the air), or the drawn 3D city. The button's picture is what a tap gives.
+const google = { started: false, ready: false, turn: null, credit: null };
+const lookEl = document.getElementById('look');
+let wantReal = false, tilesKey = '';
+function showLook() {
+  const real = wantReal && google.ready;
+  world.visible = !real;
+  if (google.turn) google.turn.visible = real;
+  if (google.credit) google.credit.style.display = real ? '' : 'none';   // Google's logo and credits whenever its city is on screen
+  groundReady = real;
+  scene.fog.near = real ? 500 : 220;
+  scene.fog.far = real ? 1500 : 520;
+  if (real) resetGround(); else ground = 0;
+  if (!real && blocked(state.x, state.z, state.heading)) unstick();   // the drawn city has parked cars where Google's street was free
+  fit();
+  lookEl.textContent = wantReal ? '🧊' : '🌍';
+  lookEl.classList.toggle('wait', wantReal && !google.ready);
+}
+function setLook(real, keep = true) {
+  wantReal = !!real && !!tilesKey;
+  if (keep) save('yoel-look', wantReal ? 'real' : 'drawn');
+  if (wantReal && !google.started) {
+    google.started = true;
+    startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); google.started = false; wantReal = false; showLook(); });
+  }
+  showLook();
+}
+lookEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); setLook(!wantReal); });
 
 // ---------- sound ----------
 // Yoel can't hear, so nothing in the game depends on it: every sound has something to see with it (the horn button jumps,
@@ -1805,7 +1858,12 @@ window.__game = {
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 if (LOCAL && location.hash.startsWith('#k=')) { sessionStorage.setItem('tiles-key', location.hash.slice(3)); history.replaceState(null, '', location.pathname + location.search); }
 const TILES_KEY = window.GOOGLE_TILES_KEY || (LOCAL && sessionStorage.getItem('tiles-key')) || '';
-if (GOOGLE && TILES_KEY) startGoogle(TILES_KEY).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); });
+tilesKey = TILES_KEY;
+if (tilesKey) lookEl.style.display = 'grid';   // no key, no choice: the drawn city only
+// the look he chose last time; ?look=drawn or ?look=real in the address wins
+const lookAsked = new URLSearchParams(location.search).get('look');
+setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look', 'real') !== 'drawn', false);
+Object.assign(window.__game, { look: setLook, lookNow: () => ({ wantReal, ready: google.ready, drawn: world.visible, ground }) });
 </script>
 </body>
 </html>
