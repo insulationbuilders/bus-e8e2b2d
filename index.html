@@ -34,7 +34,7 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
-  #horn, #mute, #fly, #car, #look { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+  #horn, #mute, #fly, #car, #look, #trick { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
   #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
     background: #ff9f0a; font-size: 38px; }
@@ -47,7 +47,11 @@
   #car { right: calc(24px + env(safe-area-inset-right)); bottom: calc(214px + env(safe-area-inset-bottom)); width: 62px; height: 62px;
     background: #fff; font-size: 30px; border-color: #34c759; }
   #car img { width: 50px; height: 50px; object-fit: contain; pointer-events: none; }
-  #garage { position: fixed; left: 50%; bottom: calc(292px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; gap: 10px;
+  #trick { right: calc(24px + env(safe-area-inset-right)); bottom: calc(290px + env(safe-area-inset-bottom)); width: 62px; height: 62px;
+    background: #af52de; font-size: 30px; display: none; overflow: hidden; }
+  #trick img { width: 52px; height: 52px; object-fit: contain; pointer-events: none; }
+  #trick.on { animation: honk .45s ease-out; }
+  #garage { position: fixed; left: 50%; bottom: calc(366px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; gap: 10px;
     padding: 10px; border-radius: 28px; background: rgba(255, 255, 255, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); touch-action: none; }
   #garage.on { display: flex; }
   #garage .tile { position: relative; width: 74px; height: 74px; border-radius: 22px; background: #e9edf2; border: 4px solid transparent; box-sizing: border-box;
@@ -97,6 +101,7 @@
 <div id="horn">📣</div>
 <div id="fly"></div>
 <div id="car"></div>
+<div id="trick"></div>
 <div id="garage"></div>
 <div id="mute">🔊</div>
 <div id="look"></div>
@@ -120,7 +125,10 @@ map.stops = map.stops || [];
 
 // ---------- renderer, sky, light ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+const sharp = { cap: Math.min(window.devicePixelRatio || 1, 2), ratio: 1 };
+sharp.ratio = Math.min(sharp.cap, TOUCH ? 1.5 : 2);   // a phone's screen has more dots than it can fill smoothly
+renderer.setPixelRatio(sharp.ratio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 
@@ -259,8 +267,17 @@ wallMat.onBeforeCompile = (shader) => {
       diffuseColor.rgb = mix( diffuseColor.rgb, paintTexel.rgb, paintTexel.a );`);
 };
 
-const wall = { pos: [], uv: [], col: [] };
-const roof = { pos: [], uv: [] };
+// The city is kept in blocks of 220 m: the graphics chip is handed only the blocks that are in view and not lost in the haze.
+// (It used to get every building of the whole map, 1.4 million triangles, on every frame.)
+const BLOCK = 220;
+const blocks = new Map();
+const blockAt = (x, z) => {
+  const bx = Math.floor(x / BLOCK), bz = Math.floor(z / BLOCK), k = `${bx},${bz}`;
+  let b = blocks.get(k);
+  if (!b) blocks.set(k, b = { wall: { pos: [], uv: [], col: [] }, roof: { pos: [], uv: [] }, plain: [], cars: [], cx: (bx + 0.5) * BLOCK, cz: (bz + 0.5) * BLOCK, parts: [] });
+  return b;
+};
+let wall = null, roof = null, plainRoof = null;   // the block being built
 const tmpCol = new THREE.Color();
 const CELL = 24;
 const grid = new Map();
@@ -285,8 +302,9 @@ function addWall(a, c, y0, y1, col, n, rows, u0 = 0) {
 }
 
 const PHOTO = map.tiles.find((t) => t.z === 19);
-const plainRoof = [];   // the map now reaches past the photo: roofs out there are plain
+// the map reaches past the photo: roofs out there are plain
 for (const b of map.buildings) {
+  ({ wall, roof, plain: plainRoof } = blockAt(b.ring[0][0], b.ring[0][1]));
   const k = hash(b.bin);
   const h = Math.max(b.h, 2.6);
   const ring = b.ring;
@@ -360,20 +378,32 @@ for (const b of map.buildings) {
   }
 }
 {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(wall.pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(wall.uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(wall.col, 3));
-  g.computeVertexNormals();
-  world.add(new THREE.Mesh(g, wallMat));
-  // every roof is the real roof, from the 2024 aerial photo
-  const r = new THREE.BufferGeometry();
-  r.setAttribute('position', new THREE.Float32BufferAttribute(roof.pos, 3));
-  r.setAttribute('uv', new THREE.Float32BufferAttribute(roof.uv, 2));
-  world.add(new THREE.Mesh(r, new THREE.MeshBasicMaterial({ map: textures.get(PHOTO.file), side: THREE.DoubleSide })));
-  const pr = new THREE.BufferGeometry();
-  pr.setAttribute('position', new THREE.Float32BufferAttribute(plainRoof, 3));
-  world.add(new THREE.Mesh(pr, new THREE.MeshBasicMaterial({ color: 0x8f8f8a, side: THREE.DoubleSide })));
+  // every roof inside the photo is the real roof, from the 2024 aerial photo
+  const photoMat = new THREE.MeshBasicMaterial({ map: textures.get(PHOTO.file), side: THREE.DoubleSide });
+  const plainMat = new THREE.MeshBasicMaterial({ color: 0x8f8f8a, side: THREE.DoubleSide });
+  for (const blk of blocks.values()) {
+    const add = (mesh) => { blk.parts.push(mesh); world.add(mesh); };
+    if (blk.wall.pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(blk.wall.pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(blk.wall.uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(blk.wall.col, 3));
+      g.computeVertexNormals();
+      add(new THREE.Mesh(g, wallMat));
+    }
+    if (blk.roof.pos.length) {
+      const r = new THREE.BufferGeometry();
+      r.setAttribute('position', new THREE.Float32BufferAttribute(blk.roof.pos, 3));
+      r.setAttribute('uv', new THREE.Float32BufferAttribute(blk.roof.uv, 2));
+      add(new THREE.Mesh(r, photoMat));
+    }
+    if (blk.plain.length) {
+      const pr = new THREE.BufferGeometry();
+      pr.setAttribute('position', new THREE.Float32BufferAttribute(blk.plain, 3));
+      add(new THREE.Mesh(pr, plainMat));
+    }
+    blk.wall = blk.roof = blk.plain = null;   // the lists are in the meshes now
+  }
 }
 
 function pointIn(ring, x, z) {
@@ -472,25 +502,41 @@ if (TREES) {
       }
     }
   }
-  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.7, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), cars.length);
-  const cabin = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.56, 0.52), new THREE.MeshLambertMaterial({ color: 0x1f2830 }), cars.length);
-  const axle = new THREE.InstancedMesh(new THREE.BoxGeometry(1.88, 0.62, 0.62), new THREE.MeshLambertMaterial({ color: 0x131416 }), cars.length * 2);
+  const bodyGeo = new THREE.BoxGeometry(1.8, 0.7, 1), cabinGeo = new THREE.BoxGeometry(1.6, 0.56, 0.52), axleGeo = new THREE.BoxGeometry(1.88, 0.62, 0.62);
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff }), cabinMat = new THREE.MeshLambertMaterial({ color: 0x1f2830 }), axleMat = new THREE.MeshLambertMaterial({ color: 0x131416 });
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const one = new THREE.Vector3();
   const at = new THREE.Vector3();
-  cars.forEach((car, i) => {
-    const s = Math.sin(car.ang), c = Math.cos(car.ang);
-    q.setFromAxisAngle(up, car.ang);
-    body.setMatrixAt(i, m.compose(at.set(car.x, 0.7, car.z), q, one.set(1, 1, car.len)));
-    body.setColorAt(i, tmpCol.setHex(car.col));
-    cabin.setMatrixAt(i, m.compose(at.set(car.x - s * 0.15, 1.33, car.z - c * 0.15), q, one.set(1, 1, car.len)));
-    [-1, 1].forEach((e, j) => axle.setMatrixAt(i * 2 + j, m.compose(at.set(car.x + s * car.len * 0.3 * e, 0.31, car.z + c * car.len * 0.3 * e), q, one.set(1, 1, 1))));
-    const hw = 0.95, hl = car.len / 2 + 0.1;
-    addToGrid(carGrid, [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([lx, lz]) => [car.x + lx * c + lz * s, car.z - lx * s + lz * c]));
-  });
-  world.add(body, cabin, axle);
+  for (const car of cars) blockAt(car.x, car.z).cars.push(car);
+  for (const blk of blocks.values()) {
+    if (!blk.cars.length) continue;
+    const body = new THREE.InstancedMesh(bodyGeo, bodyMat, blk.cars.length);
+    const cabin = new THREE.InstancedMesh(cabinGeo, cabinMat, blk.cars.length);
+    const axle = new THREE.InstancedMesh(axleGeo, axleMat, blk.cars.length * 2);
+    blk.cars.forEach((car, i) => {
+      const s = Math.sin(car.ang), c = Math.cos(car.ang);
+      q.setFromAxisAngle(up, car.ang);
+      body.setMatrixAt(i, m.compose(at.set(car.x, 0.7, car.z), q, one.set(1, 1, car.len)));
+      body.setColorAt(i, tmpCol.setHex(car.col));
+      cabin.setMatrixAt(i, m.compose(at.set(car.x - s * 0.15, 1.33, car.z - c * 0.15), q, one.set(1, 1, car.len)));
+      [-1, 1].forEach((e, j) => axle.setMatrixAt(i * 2 + j, m.compose(at.set(car.x + s * car.len * 0.3 * e, 0.31, car.z + c * car.len * 0.3 * e), q, one.set(1, 1, 1))));
+      const hw = 0.95, hl = car.len / 2 + 0.1;
+      addToGrid(carGrid, [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([lx, lz]) => [car.x + lx * c + lz * s, car.z - lx * s + lz * c]));
+    });
+    blk.parts.push(body, cabin, axle);
+    world.add(body, cabin, axle);
+    blk.cars = null;
+  }
+}
+// blocks lost in the haze are not drawn at all (looked at a few times a second)
+function nearBlocks() {
+  const reach = scene.fog.far + BLOCK * 0.75;
+  for (const blk of blocks.values()) {
+    const near = Math.hypot(blk.cx - camera.position.x, blk.cz - camera.position.z) < reach;
+    if (blk.near !== near) { blk.near = near; for (const part of blk.parts) part.visible = near; }
+  }
 }
 
 // ---------- the elevated train over McDonald Avenue ----------
@@ -880,7 +926,7 @@ const VEHICLES = [
   { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
   { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
   { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
-  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 16, accel: 5, wheelbase: 3.4, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 26.8, accel: 7, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
 ];
 for (const v of VEHICLES) v.model.scale.setScalar(v.size);
 
@@ -927,6 +973,9 @@ function pictureOf3D(model, size = 320) {
   x.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
 }
+let wheeliePic = '';
+try { bike.rotation.x = -0.8; wheeliePic = pictureOf3D(bike); } catch (e) { /* the button shows an arrow instead */ }
+bike.rotation.x = 0;
 for (const v of VEHICLES) { try { v.pic = pictureOf3D(v.model); } catch (e) { console.warn('no picture of the', v.id, e); } }
 const picOf = (v) => (v.pic ? `<img src="${v.pic}" alt="">` : v.emoji);
 const saved = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
@@ -976,7 +1025,7 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look');
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick');
   if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
   if (stick.id !== null || button) return;
   stick.id = e.pointerId;
@@ -1034,7 +1083,8 @@ const blocked = (x, z, heading) => {
 };
 const LIMIT = { x0: -385, x1: 2925, z0: -980, z1: 455 };
 
-let ground = 0, groundLost = 0;
+let ground = 0, groundLost = 0, groundGoal = 0, groundTurn = 0;
+let wheelie = 0, wheelieUntil = -9;   // how far the bike's front is up (radians), and until when it stays up
 // the street's height under the vehicle in Google's city, found from low down first so a roof, a tree or the train line isn't taken for it
 // Five spots round the vehicle, and not the lowest but the next one up: a car in Google's photo or a hole doesn't decide it.
 function resetGround() {
@@ -1063,7 +1113,7 @@ function drive(dt) {
     if (state.speed < top) state.speed = Math.min(top, state.speed + vehicle.accel * dt * (state.speed < 0 ? 2.5 : 1));
     else state.speed -= 4 * dt;
   } else if (input.brake) state.speed -= (state.speed > 0.05 ? 8 : 2.2) * dt;
-  else state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 4.5 * dt);
+  else if (wheelie < 0.1) state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 4.5 * dt);   // on its back wheel it keeps rolling
   state.speed = Math.max(-REVERSE, Math.min(vehicle.max, state.speed));
   const lock = 0.52 / (1 + Math.abs(state.speed) * 0.09);
   const heading = state.heading - (state.speed / vehicle.wheelbase) * Math.tan(state.steer * lock) * dt;
@@ -1079,13 +1129,20 @@ function drive(dt) {
   // the bus rides on Google's street once it is in place (never on the coarse first tiles, which are far off)
   // Looked for from just above the bus, and only small steps count: a roof, a tree or the train line overhead is not the street
   // (the bus used to climb onto houses).
-  const g = groundReady ? groundAt(state.x, state.z, ground + 2.5) : null;
-  if (g !== null && Math.abs(g - ground) < 0.7) { ground += (g - ground) * 0.15; groundLost = 0; }
-  else if (groundReady && (groundLost += dt) > 2) { resetGround(); groundLost = 0; }   // lost the street for a while: find it again
+  // (looked for on every third frame: finding it in Google's city is the slowest thing the game does each frame)
+  if (groundReady && ++groundTurn % 3 === 0) {
+    const g = groundAt(state.x, state.z, ground + 2.5);
+    if (g !== null && Math.abs(g - ground) < 0.7) { groundGoal = g; groundLost = 0; }
+    else if ((groundLost += dt * 3) > 2) { resetGround(); groundGoal = ground; groundLost = 0; }   // lost the street for a while: find it again
+  }
+  if (groundReady) ground += (groundGoal - ground) * 0.15;
   const m = vehicle.model;
-  m.position.set(state.x, ground, state.z);
-  // the bike leans into its turns
-  m.rotation.set(0, state.heading, vehicle.id === 'bike' ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 : 0, 'YXZ');
+  // the bike leans into its turns, and rears up on its back wheel for a wheelie (turned about where that wheel touches the street)
+  const onBike = vehicle.id === 'bike';
+  wheelie += clamp((onBike && clock < wheelieUntil && !boarding && mode === 'bus' ? 0.8 : 0) - wheelie, -5 * dt, 3.2 * dt);
+  const reach = 0.62 * vehicle.size, fx = Math.sin(state.heading), fz = Math.cos(state.heading), tuck = reach * (1 - Math.cos(wheelie));
+  m.position.set(state.x - fx * tuck, ground + reach * Math.sin(wheelie), state.z - fz * tuck);
+  m.rotation.set(-wheelie, state.heading, onBike ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 * (1 - wheelie) : 0, 'YXZ');
   const grow = clamp((clock - swapAt) / 0.3, 0, 1);   // a vehicle just switched to pops up
   m.scale.setScalar(vehicle.size * (0.5 + 0.5 * grow * (2 - grow)));
   for (const w of m.userData.spin || []) w.rotation.x += (state.speed / (w.userData.r * vehicle.size)) * dt;
@@ -1276,7 +1333,8 @@ function goalFrame() {
   const dx = g.at[0] - state.x, dz = g.at[1] - state.z;
   // heading grows to the left, a page turns to the right: so the arrow turns the other way
   const me = mode === 'bus' ? state : drone;
-  goalArrow.style.transform = `rotate(${me.heading - Math.atan2(g.at[0] - me.x, g.at[1] - me.z)}rad)`;
+  const turnTo = Math.round((me.heading - Math.atan2(g.at[0] - me.x, g.at[1] - me.z)) * 50) / 50;
+  if (turnTo !== goalFrame.turn) { goalFrame.turn = turnTo; goalArrow.style.transform = `rotate(${turnTo}rad)`; }
   const pulse = 1 + Math.sin(clock * 4) * 0.12;
   goalRing.position.set(g.at[0], ground + 0.4, g.at[1]);
   goalRing.scale.set(pulse, pulse, 1);
@@ -1529,7 +1587,21 @@ function droneFrame(dt) {
 const carEl = document.getElementById('car');
 const garageEl = document.getElementById('garage');
 let swapAt = -9;
+const trickEl = document.getElementById('trick');
+trickEl.innerHTML = wheeliePic ? `<img src="${wheeliePic}" alt="">` : '⬆️';
+// a tap and the bike rides on its back wheel for a few seconds; tap again to keep it up
+function popWheelie() {
+  if (vehicle.id !== 'bike' || boarding || mode !== 'bus') return;
+  wheelieUntil = clock + 2.6;
+  if (state.speed < 5) state.speed = 5;   // from standing still it jumps off
+  trickEl.classList.remove('on');
+  void trickEl.offsetWidth;
+  trickEl.classList.add('on');
+}
+trickEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); popWheelie(); });
+addEventListener('keydown', (e) => { if (e.key === 'x' || e.key === 'X') popWheelie(); });
 function showCar() {
+  trickEl.style.display = vehicle.id === 'bike' ? 'grid' : 'none';
   carEl.innerHTML = picOf(vehicle);
   garageEl.innerHTML = VEHICLES.map((v, i) => `<div class="tile${v === vehicle ? ' on' : ''}" data-i="${i}">${picOf(v)}${v.who ? `<img class="who" src="${v.who}" alt="">` : ''}</div>`).join('');
 }
@@ -1683,6 +1755,8 @@ function showLook() {
   scene.fog.near = real ? 500 : 220;
   scene.fog.far = real ? 1500 : 520;
   if (real) resetGround(); else ground = 0;
+  groundGoal = ground;
+  pace.hold = 6;
   if (!real && blocked(state.x, state.z, state.heading)) unstick();   // the drawn city has parked cars where Google's street was free
   fit();
   lookEl.textContent = wantReal ? '🧊' : '🌍';
@@ -1804,6 +1878,39 @@ function draw(now) {
 const speedEl = document.getElementById('speed');
 let last = performance.now();
 let clock = 0;
+// ---------- keeping it smooth ----------
+// Every two seconds: how many frames a second is this device managing? Too few twice in a row, and the picture is drawn with
+// fewer dots (then, in Google's city, with a little less detail). Smooth for a good while, and it goes back up a step.
+const pace = { hold: 6, n: 0, t: 0, slow: 0, good: 0, raised: -99, before: 0, off: false };
+function setSharp(ratio) {
+  sharp.ratio = ratio;
+  renderer.setPixelRatio(ratio);
+  pace.hold = 2;
+}
+function keepSmooth(real) {
+  if (pace.off || !(real > 0) || real > 0.5 || document.hidden) return;   // not while the page was away
+  if (pace.hold > 0) { pace.hold -= real; pace.n = pace.t = 0; return; }   // not while a look is still coming in
+  pace.n++; pace.t += real;
+  if (pace.t < 2) return;
+  const fps = pace.n / pace.t;
+  pace.n = pace.t = 0;
+  pace.fps = fps;
+  if (fps < 42) {
+    pace.good = 0;
+    if (++pace.slow < 2) return;
+    pace.slow = 0;
+    // a phone saving its battery draws 30 frames a second whatever is asked of it: fewer dots change nothing, so leave the picture alone
+    if (pace.before && Math.abs(fps - pace.before) < 2 && fps > 27 && fps < 32) { pace.off = true; setSharp(Math.min(sharp.cap, TOUCH ? 1.5 : 2)); return; }
+    pace.before = fps;
+    if (clock - pace.raised < 20) sharp.cap = Math.max(1, sharp.ratio - 0.25);   // going back up did not hold: stay down
+    const tiles = window.__game.tiles;
+    if (sharp.ratio > 1) setSharp(Math.max(1, sharp.ratio - 0.25));
+    else if (tiles && !world.visible && tiles.errorTarget < 28) tiles.errorTarget += 4;
+  } else {
+    pace.slow = 0;
+    if (fps > 56 && ++pace.good >= 10 && sharp.ratio < sharp.cap) { pace.good = 0; pace.raised = clock; setSharp(Math.min(sharp.cap, sharp.ratio + 0.25)); }
+  }
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -1815,7 +1922,11 @@ function frame(now) {
   wayFrame();
   soundFrame();
   brakeMat.color.setHex((input.brake && state.speed > 0.3) || boarding ? 0xff2a1f : 0x6a1410);
-  speedEl.textContent = Math.round(Math.abs(mode === 'bus' ? state.speed : drone.speed) * 2.237);
+  const mph = Math.round(Math.abs(mode === 'bus' ? state.speed : drone.speed) * 2.237);
+  if (mph !== frame.mph) { frame.mph = mph; speedEl.textContent = mph; }
+  if (++frame.count % 10 === 0) nearBlocks();
+  keepSmooth((now - frame.was) / 1000);
+  frame.was = now;
   const stopped = Math.abs(state.speed) < 0.3;
   // stopped: the warning lights blink in turn; at a stop with children, fast
   flashers.forEach((l, i) => l.material.color.setHex(stopped && Math.floor(clock * (boarding ? 6 : 2.5) + (i % 2)) % 2 ? 0x5a1d12 : l.userData.hex));
@@ -1833,6 +1944,8 @@ function frame(now) {
   draw(now);
   requestAnimationFrame(frame);
 }
+frame.count = 0;
+frame.was = performance.now();
 requestAnimationFrame(frame);
 document.getElementById('loading').style.opacity = 0;
 setTimeout(() => document.getElementById('loading').remove(), 600);
@@ -1848,9 +1961,11 @@ window.__game = {
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
-  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); follow(1 / 60); draw(performance.now()); } },
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); follow(1 / 60); nearBlocks(); draw(performance.now()); } },
   goto: (i) => { goalIndex = i % GOALS.length; riders = []; showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
+  pace, sharp, nearBlocks, keepSmooth, blocks: () => ({ all: blocks.size, near: [...blocks.values()].filter((b) => b.near).length }), info: () => ({ ...renderer.info.render }),
+  wheelie: popWheelie, wheelieNow: () => wheelie,
   car: (id) => setVehicle(VEHICLES.find((v) => v.id === id)), vehicle: () => vehicle.id, way: () => way, pics: () => VEHICLES.map((v) => v.pic),
   faces: () => GOALS.filter((g) => g.img).map((g) => g.face),
   job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
