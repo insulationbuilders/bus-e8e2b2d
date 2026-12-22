@@ -1456,13 +1456,14 @@ for (const v of [bus, pickup, suv, bike]) v.traverse((o) => { if (o.isMesh && !o
 for (const m of [pickup, suv, bike]) { m.visible = false; scene.add(m); }
 
 // what each one is like to drive. half = half its width and length, door = where a child gets in (right side), cam = how far
-// behind, how high, and how high over Google's city the camera sits
+// behind, how high, and how high over Google's city the camera sits; eye = the street-level view: how far in front of the
+// middle and how high (at the windshield, over the hood; behind the bike, so the rider and his wheelies are seen)
 const hullOf = ([hx, hz]) => [[-hx * 0.95, hz - 0.1], [hx * 0.95, hz - 0.1], [0, hz], [-hx, 0], [hx, 0], [-hx * 0.95, 0.1 - hz], [hx * 0.95, 0.1 - hz], [0, -hz]];
 const VEHICLES = [
-  { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
-  { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
-  { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
-  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 40.3, accel: 9.5, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
+  { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], eye: [1.9, 2.45], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
+  { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], eye: [0.75, 1.95], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
+  { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], eye: [0.2, 1.72], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 40.3, accel: 9.5, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], eye: [-4.6, 2.3], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
 ];
 for (const v of VEHICLES) v.model.scale.setScalar(v.size);
 
@@ -2553,12 +2554,16 @@ garageEl.addEventListener('pointerdown', (e) => {
 showCar();
 showFly();
 
-// ---------- camera: behind and above the bus ----------
+// ---------- camera ----------
+// In the drawn city he sees the street the way a driver does. Where there is something to see outside (children getting on or
+// off, a vehicle just switched to, the drone coming back) the camera swings out behind the vehicle, and then gets in again.
+let seat = 0, eyeHeading = 0;   // seat: 0 = outside, 1 = at the wheel
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 let camReady = false;
 function follow(dt) {
   if (mode !== 'bus') {
+    if (seat) { camPos.copy(camera.position); seat = 0; }
     // flying: behind and above the drone, looking down and ahead over the roofs
     const s = Math.sin(drone.heading), c = Math.cos(drone.heading);
     camPos.lerp(new THREE.Vector3(drone.x - s * 24, drone.y + 13, drone.z - c * 24), camReady ? Math.min(1, dt * 3.2) : 1);
@@ -2571,11 +2576,12 @@ function follow(dt) {
   }
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
   // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
+  // (10 m up was tried too: on streets with trees there was nothing to see but leaves)
   const above = !world.visible;
   const [far, low, over] = vehicle.cam;
   let back = above ? Math.max(far, 12) : far;   // Google's street is a blur from close by
   while (!above && back > far / 3 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
-  const high = above ? over : low + (far - back) * 0.45;
+  const high = above ? over : low * 0.75 + (far - back) * 0.45;
   const ahead = above ? 5 : (9 * far) / 15;
   const want = new THREE.Vector3(state.x - s * back, ground + high, state.z - c * back);
   const look = new THREE.Vector3(state.x + s * ahead, ground + 1.8, state.z + c * ahead);
@@ -2587,6 +2593,23 @@ function follow(dt) {
   const fixed = window.__game && window.__game.fixed;
   if (!above && insideBuilding(camPos.x, camPos.z)) camPos.copy(want);
   if (!fixed) clearView(camPos.x, camPos.z, state.x, state.z);
+  const inside = !above && !boarding && clock - swapAt > 0.9;
+  seat = above ? 0 : clamp(seat + (inside ? dt : -dt) / 0.8, 0, 1);
+  if (seat && !fixed) {
+    const turnBy = Math.atan2(Math.sin(state.heading - eyeHeading), Math.cos(state.heading - eyeHeading));
+    eyeHeading = seat < 0.05 || Math.abs(turnBy) > 1.5 ? state.heading : eyeHeading + turnBy * Math.min(1, dt * 8);
+    const [front, up] = vehicle.eye, e = seat * seat * (3 - 2 * seat);
+    // at the wheel the eyes move with the vehicle; behind the bike they follow a little later. Both look a little into the turn.
+    const h = front > 0 ? state.heading : eyeHeading, gaze = eyeHeading - state.steer * 0.2;
+    let f = front;
+    while (f < -2 && insideBuilding(state.x + Math.sin(h) * f, state.z + Math.cos(h) * f)) f += 0.5;
+    const eye = new THREE.Vector3(state.x + Math.sin(h) * f, ground + 0.09 + up, state.z + Math.cos(h) * f);
+    const far = new THREE.Vector3(eye.x + Math.sin(gaze) * 30, ground + 0.09 + up - 0.85, eye.z + Math.cos(gaze) * 30);
+    camera.position.lerpVectors(camPos, eye, e);
+    if (front > 0) camera.position.y += Math.sqrt(Math.max(0, Math.sin(Math.PI * e))) * 2.6;   // over the roof on the way in and out, not through it
+    camera.lookAt(new THREE.Vector3().lerpVectors(camLook, far, e));
+    return;
+  }
   camera.position.copy(fixed ? new THREE.Vector3(...fixed.pos) : camPos);
   camera.lookAt(fixed ? new THREE.Vector3(...fixed.look) : camLook);
 }
@@ -2682,7 +2705,7 @@ function showLook() {
 }
 function setLook(real, keep = true) {
   wantReal = !!real && !!tilesKey;
-  if (keep) save('yoel-look', wantReal ? 'real' : 'drawn');
+  if (keep) save('yoel-look-2', wantReal ? 'real' : 'drawn');
   if (wantReal && !google.started) {
     google.started = true;
     startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); google.started = false; wantReal = false; showLook(); });
@@ -2950,7 +2973,7 @@ window.__game = {
   choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
   pace, sharp, nearBlocks, keepSmooth, blocks: () => ({ all: blocks.size, near: [...blocks.values()].filter((b) => b.near).length }), info: () => ({ ...renderer.info.render }),
-  wheelie: popWheelie, wheelieNow: () => wheelie,
+  seat: () => seat, wheelie: popWheelie, wheelieNow: () => wheelie,
   car: (id) => setVehicle(VEHICLES.find((v) => v.id === id)), vehicle: () => vehicle.id, way: () => way, pics: () => VEHICLES.map((v) => v.pic),
   faces: () => GOALS.filter((g) => g.img).map((g) => g.face),
   job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
@@ -2964,7 +2987,8 @@ tilesKey = TILES_KEY;
 if (tilesKey) lookEl.style.display = 'grid';   // no key, no choice: the drawn city only
 // the look he chose last time; ?look=drawn or ?look=real in the address wins
 const lookAsked = new URLSearchParams(location.search).get('look');
-setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look', 'drawn') !== 'drawn', false);
+// (yoel-look-2: when the street-level view came, everyone starts in the drawn city once more; Google's is one tap away)
+setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look-2', 'drawn') !== 'drawn', false);
 Object.assign(window.__game, { look: setLook, lookNow: () => ({ wantReal, ready: google.ready, drawn: world.visible, ground }) });
 </script>
 </body>
