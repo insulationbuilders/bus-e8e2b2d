@@ -26,7 +26,49 @@
   #goalPic { position: absolute; inset: 20px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 42px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, .3); border: 4px solid #34c759; box-sizing: border-box; }
   #goalPic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  #street { position: fixed; top: calc(128px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; white-space: nowrap; box-sizing: border-box;
+    min-height: 50px; padding: 6px 8px 6px 18px; border-radius: 14px; background: #0b6b3a; color: #fff; border: 3px solid #fff; box-shadow: 0 5px 16px rgba(0,0,0,.35); cursor: pointer; touch-action: none; }
+  #street b { font-size: 25px; font-weight: 800; letter-spacing: .2px; }
+  #street i { width: 34px; height: 34px; border-radius: 9px; background: #fff; display: grid; place-items: center; }
+  #street svg { width: 24px; height: 24px; }
+  #street.turn { animation: turn .5s ease-out; }
+  #street.new { animation: newstreet 1.3s ease-out; }
+  #street.new::after { content: '⭐'; position: absolute; right: -16px; top: -20px; font-size: 32px; animation: pop 1s ease-out; }
+  @keyframes turn { 0% { transform: translateX(-50%) scale(.7); } 60% { transform: translateX(-50%) scale(1.12); } }
+  @keyframes newstreet { 0% { transform: translateX(-50%) scale(.7); } 30% { transform: translateX(-50%) scale(1.3); background: #ffb800; } 70% { transform: translateX(-50%) scale(1.2); background: #ffb800; } }
+  #bigname { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); max-width: 92vw; box-sizing: border-box; padding: 14px 30px; border-radius: 22px; background: #0b6b3a; color: #fff; border: 6px solid #fff; text-align: center;
+    font-size: clamp(38px, 11vw, 72px); line-height: 1.05; font-weight: 900; box-shadow: 0 14px 44px rgba(0,0,0,.45); opacity: 0; pointer-events: none; z-index: 5; }
+  #bigname.go { animation: bigname 3.2s ease-out; }
+  @keyframes bigname { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 10% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 16%, 85% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+  #atlas { position: fixed; inset: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); border-radius: 30px; overflow: hidden; background: #e4e9dc;
+    border: 5px solid #fff; box-sizing: border-box; box-shadow: 0 12px 44px rgba(0,0,0,.45); display: none; z-index: 8; touch-action: none; }
+  #atlas.on { display: block; }
+  #atlas canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #atlas .round { position: absolute; right: 14px; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); display: grid; place-items: center; cursor: pointer; }
+  #atlas .round svg { width: 28px; height: 28px; pointer-events: none; }
+  #atlasClose { top: 14px; } #atlasIn { top: 92px; } #atlasOut { top: 162px; }
+  #atlasKnown { position: absolute; left: 14px; top: 14px; padding: 8px 16px; border-radius: 18px; background: #ffd60a; color: #17181a; font-weight: 800; font-size: 20px; box-shadow: 0 3px 10px rgba(0,0,0,.25); pointer-events: none; }
+  #atlasPick { position: absolute; left: 0; right: 0; bottom: 18px; display: none; justify-content: center; align-items: center; gap: 14px; pointer-events: none; }
+  #atlasPick.on { display: flex; }
+  #atlasSign.sign { background: #0b6b3a; color: #fff; border: 4px solid #fff; border-radius: 18px; padding: 12px 20px; font-weight: 900; font-size: clamp(24px, 7vw, 38px); line-height: 1.05; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  #atlasSign.face { width: 84px; height: 84px; border-radius: 50%; background: #fff; border: 5px solid #0a84ff; box-sizing: border-box; display: grid; place-items: center; font-size: 46px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  #atlasSign.face img { width: 100%; height: 100%; object-fit: cover; }
+  #atlasGo { flex: none; width: 84px; height: 84px; border-radius: 50%; background: #34c759; border: 5px solid #fff; box-sizing: border-box; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: auto; cursor: pointer; }
+  #atlasGo svg { width: 40px; height: 40px; pointer-events: none; }
+  #goalPic .plate { width: 100%; height: 100%; border-radius: 50%; background: #0b6b3a; color: #fff; display: grid; place-items: center; text-align: center; font-size: 13px; line-height: 1.05; font-weight: 800; padding: 4px; box-sizing: border-box; }
+  #goalPic { pointer-events: auto; cursor: pointer; }
   #goalPic.face { overflow: hidden; }
+  #goalMore { position: absolute; right: 12px; bottom: 12px; width: 28px; height: 28px; border-radius: 50%; background: #34c759; border: 3px solid #fff; box-sizing: border-box; pointer-events: none;
+    display: grid; place-items: center; }
+  #goalMore svg { width: 12px; height: 12px; }
+  #places { position: fixed; top: calc(132px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: none; grid-template-columns: repeat(3, 84px); gap: 14px;
+    padding: 16px; border-radius: 34px; background: rgba(255,255,255,.93); box-shadow: 0 10px 34px rgba(0,0,0,.32); z-index: 6; }
+  #places.on { display: grid; }
+  @media (orientation: landscape) { #places { grid-template-columns: repeat(5, 84px); } }
+  @media (max-height: 480px) { #places { top: calc(8px + env(safe-area-inset-top)); } }
+  #places .spot { width: 84px; height: 84px; border-radius: 50%; background: #e9edf2; border: 5px solid transparent; box-sizing: border-box; display: grid; place-items: center; font-size: 44px; overflow: hidden; cursor: pointer; }
+  #places .spot.on { border-color: #34c759; background: #fff; }
+  #places .spot img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none; }
   #riders img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; vertical-align: -6px; }
   #goalArrow { position: absolute; inset: 0; text-align: center; font-size: 24px; line-height: 20px; color: #34c759;
     text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 1px 4px rgba(0, 0, 0, .5); }
@@ -92,7 +134,16 @@
 <body>
 <div id="loading">🚌</div>
 <div id="stick"><div id="knob"></div></div>
-<div id="goal"><div id="goalArrow">▲</div><div id="goalPic"></div></div>
+<div id="goal"><div id="goalArrow">▲</div><div id="goalPic"></div><div id="goalMore"><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></div></div>
+<div id="places"></div>
+<div id="street"><b></b><i><svg viewBox="0 0 24 24" fill="none" stroke="#0b6b3a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6l6-2.5 6 2.5 6-2.5v14.5l-6 2.5-6-2.5-6 2.500z"/><path d="M9 3.500v14.5M15 6v14.5"/></svg></i></div>
+<div id="bigname"></div>
+<div id="atlas"><canvas></canvas><div id="atlasKnown"></div>
+  <div class="round" id="atlasClose"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></div>
+  <div class="round" id="atlasIn"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></div>
+  <div class="round" id="atlasOut"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M4 12h16"/></svg></div>
+  <div id="atlasPick"><div id="atlasSign"></div><div id="atlasGo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></div></div>
+</div>
 <div id="stars">⭐ <span>0</span></div>
 <div id="party"></div>
 <div id="riders"></div>
@@ -967,24 +1018,24 @@ marker(placeOf('friend'), '🧔', '#ff9500');
 marker(placeOf('school'), '🏫', '#34c759');
 
 // ---------- street name signs ----------
+const streetName = (n) => n.replace(/\bAVE\b/, 'Avenue').replace(/\bST\b/, 'St').replace(/\bRD\b/, 'Rd')
+  .replace(/\b([A-Z])([A-Z]+)\b/g, (_, a, b) => a + b.toLowerCase()).replace(/^([EW]) (\d)/, (_, d, n) => (d === 'E' ? 'East ' : 'West ') + n).replace('Mcdonald', 'McDonald').replace(/\bPkwy\b/, 'Parkway').replace(/\bHwy\b/, 'Highway').replace(/\bPl\b/, 'Place');
+const signTexes = new Map();
+const signTex = (name) => {
+  if (signTexes.has(name)) return signTexes.get(name);
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 112;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0b6b3a'; x.beginPath(); x.roundRect(0, 0, 512, 112, 14); x.fill();
+  x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.roundRect(6, 6, 500, 100, 10); x.stroke();
+  x.fillStyle = '#fff'; x.font = '700 62px -apple-system, Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(streetName(name), 256, 60, 470);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  signTexes.set(name, t);
+  return t;
+};
 {
-  const nice = (n) => n.replace(/\bAVE\b/, 'Avenue').replace(/\bST\b/, 'St').replace(/\bRD\b/, 'Rd')
-    .replace(/\b([A-Z])([A-Z]+)\b/g, (_, a, b) => a + b.toLowerCase()).replace(/^([EW]) (\d)/, (_, d, n) => (d === 'E' ? 'East ' : 'West ') + n);
-  const texes = new Map();
-  const signTex = (name) => {
-    if (texes.has(name)) return texes.get(name);
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 112;
-    const x = c.getContext('2d');
-    x.fillStyle = '#0b6b3a'; x.beginPath(); x.roundRect(0, 0, 512, 112, 14); x.fill();
-    x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.roundRect(6, 6, 500, 100, 10); x.stroke();
-    x.fillStyle = '#fff'; x.font = '700 62px -apple-system, Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(nice(name), 256, 60, 470);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    texes.set(name, t);
-    return t;
-  };
   const pole = new THREE.MeshLambertMaterial({ color: 0x8b9096 });
   for (const s of map.streets) {
     const a = s.pts[0];
@@ -1518,9 +1569,10 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick');
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick, #goal, #places, #street, #atlas');
+  if (!(button && button.matches('#goal, #places'))) document.getElementById('places').classList.remove('on');
   if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
-  if (stick.id !== null || button) return;
+  if (stick.id !== null || button || touchSign(e)) return;
   stick.id = e.pointerId;
   stick.x0 = clamp(e.clientX, 80, innerWidth - 80);
   stick.y0 = clamp(e.clientY, 80, innerHeight - 80);
@@ -1779,13 +1831,23 @@ const PRIZES = ['🍕', '🍝', '🍫'];
 let stars = +saved('yoel-stars', 0) || 0;
 let prizes = saved('yoel-prizes', [0, 0, 0]);
 if (!Array.isArray(prizes) || prizes.length !== 3) prizes = [0, 0, 0];
+// Where he goes next, who is on the bus, and what is already done on this round. The game suggests the next stop in order;
+// a tap on the circle at the top lets him choose any other, and afterwards the round goes on with what is left.
 let goalIndex = (+saved('yoel-stop', 0) || 0) % GOALS.length, goalWait = 0;
 let riders = goalIndex <= SCHOOL ? GOALS.slice(0, goalIndex).filter((g) => g.kind === 'pickup') : [];   // the children on the bus
+let done = new Set(GOALS.slice(0, goalIndex));
+{
+  const run = saved('yoel-run', null), known = (list) => (Array.isArray(list) ? list.map((i) => GOALS[i]).filter(Boolean) : []);
+  if (run && GOALS[run.goal]) { goalIndex = run.goal; riders = known(run.riders).filter((g) => g.kind === 'pickup'); done = new Set(known(run.done)); }
+}
+let streetGoal = null;   // a street he picked on the map
+const theGoal = () => streetGoal || GOALS[goalIndex];
+const saveRun = () => save('yoel-run', { goal: goalIndex, riders: riders.map((g) => GOALS.indexOf(g)), done: [...done].map((g) => GOALS.indexOf(g)) });
 let boarding = null;
 starsEl.textContent = stars;
-const pictureOf = (g) => (g.img ? `<img src="${g.img.src}" alt="">` : g.emoji);
+const pictureOf = (g) => (g.kind === 'street' ? `<div class="plate">${streetName(g.name)}</div>` : g.img ? `<img src="${g.img.src}" alt="">` : g.emoji);
 function showGoal() {
-  const g = GOALS[goalIndex];
+  const g = theGoal();
   goalPic.classList.toggle('face', !!g.img);
   goalPic.innerHTML = pictureOf(g);
 }
@@ -1830,11 +1892,46 @@ function award(n = 1) {
   chime();
 }
 function nextGoal() {
-  goalIndex = (goalIndex + 1) % GOALS.length;
-  save('yoel-stop', goalIndex);
+  if (streetGoal) { streetGoal = null; showGoal(); wayAt = -1; goalWait = clock + 1.2; return; }   // back to the round
+  const at = GOALS[goalIndex];
+  done.add(at);
+  if (at.kind === 'pickup') done.delete(GOALS[SCHOOL]);   // somebody is on the bus: the school is still to come
+  if (GOALS.every((g) => done.has(g))) done.clear();      // a new round
+  goalIndex = GOALS.findIndex((g) => !done.has(g));
+  saveRun();
   showGoal();
   goalWait = clock + 1.2;
 }
+// the pictures of all the places: a tap on the circle opens them, a tap on one makes it the next stop
+const placesEl = document.getElementById('places');
+function showPlaces() {
+  placesEl.innerHTML = GOALS.map((g, i) => (riders.includes(g) ? '' : `<div class="spot${i === goalIndex && !streetGoal ? ' on' : ''}" data-i="${i}">${pictureOf(g)}</div>`)).join('');   // a child already on the bus isn't a place to go
+}
+function chooseGoal(i) {
+  const g = GOALS[i];
+  if (!g || boarding || riders.includes(g)) return false;
+  goalIndex = i;
+  streetGoal = null;
+  done.delete(g);   // a child who was already taken to school waits at the stop again
+  saveRun();
+  showGoal();
+  goalWait = clock + 0.8;
+  wayAt = -1;       // new green arrows at once
+  goalEl.classList.remove('pop'); void goalEl.offsetWidth; goalEl.classList.add('pop');
+  setTimeout(() => goalEl.classList.remove('pop'), 650);
+  return true;
+}
+goalPic.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); startSound();
+  if (boarding) return;   // not while children get on or off
+  showPlaces();
+  placesEl.classList.toggle('on');
+});
+placesEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const spot = e.target.closest('.spot');
+  if (spot) { chooseGoal(+spot.dataset.i); placesEl.classList.remove('on'); }
+});
 // where a child gets in: the vehicle's right side
 const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading), [lx, lz] = vehicle.door; return [state.x + lx * c + lz * s, state.z - lx * s + lz * c]; };
 const ease = (t) => t * t * (3 - 2 * t);
@@ -1869,7 +1966,7 @@ function boardingFrame() {
   if (t > end + 1.4) { b.riders.forEach((r) => { r.sprite.visible = false; }); boarding = null; nextGoal(); }
 }
 function goalFrame() {
-  const g = GOALS[goalIndex];
+  const g = theGoal();
   const dx = g.at[0] - state.x, dz = g.at[1] - state.z;
   // heading grows to the left, a page turns to the right: so the arrow turns the other way
   const me = mode === 'bus' ? state : drone;
@@ -1882,12 +1979,16 @@ function goalFrame() {
   // the children still to pick up wait on the sidewalk, the next one waving
   GOALS.forEach((k, i) => {
     if (k.kind !== 'pickup' || (boarding && (boarding.goal === k || boarding.riders?.includes(k)))) return;
-    const waiting = goalIndex <= SCHOOL && i >= goalIndex;
-    if (waiting) stand(k.sprite, k.curb[0], k.curb[1], i === goalIndex ? Math.abs(Math.sin(clock * 5)) * 0.5 : 0);
+    const waiting = !riders.includes(k) && !done.has(k);
+    if (waiting) stand(k.sprite, k.curb[0], k.curb[1], i === goalIndex && !streetGoal ? Math.abs(Math.sin(clock * 5)) * 0.5 : 0);
     else k.sprite.visible = false;
   });
   stopArm.rotation.y += ((boarding && boarding.t0 !== null ? -Math.PI / 2 : 0) - stopArm.rotation.y) * 0.18;
   if (boarding) { boardingFrame(); return; }
+  if (g.kind === 'street') {
+    if (mode === 'bus' && clock > goalWait && (Math.hypot(dx, dz) < 9 || here === g.name)) { award(1); tellStreet(g.name); nextGoal(); }
+    return;
+  }
   if (mode === 'bus' && clock > goalWait && Math.hypot(dx, dz) < 9) {
     if (g.kind === 'visit') { award(1); nextGoal(); return; }
     const len = Math.hypot(g.curb[0] - g.at[0], g.curb[1] - g.at[1]) || 1;
@@ -1901,7 +2002,7 @@ const cornerOf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
 const pieces = map.streets.map((st) => {
   const cum = [0];
   for (let i = 1; i < st.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(st.pts[i][0] - st.pts[i - 1][0], st.pts[i][1] - st.pts[i - 1][1]));
-  return { pts: st.pts, cum, len: cum[cum.length - 1], a: cornerOf(st.pts[0]), b: cornerOf(st.pts[st.pts.length - 1]) };
+  return { name: st.name, w: st.width, pts: st.pts, cum, len: cum[cum.length - 1], a: cornerOf(st.pts[0]), b: cornerOf(st.pts[st.pts.length - 1]) };
 }).filter((p) => p.len > 0);
 const corners = new Map();   // each corner: the street pieces that meet there
 for (const p of pieces) for (const n of [p.a, p.b]) { if (!corners.has(n)) corners.set(n, []); corners.get(n).push(p); }
@@ -1958,7 +2059,7 @@ planTo(GOALS[goalIndex]);
 for (const p of pieces) p.cut = !plan.dist.has(p.a);
 // the streets from here to the place, as a line of points (the first 250 m or so of it)
 function wayFrom(x, z, heading, far = 250) {
-  const g = GOALS[goalIndex];
+  const g = theGoal();
   if (!plan || plan.g !== g) planTo(g);
   const { end, dist, via } = plan;
   const me = onStreet(x, z);
@@ -1996,7 +2097,7 @@ function wayFrame() {
   const show = mode === 'bus' && !boarding;
   wayArrows.visible = show;
   if (!show) return;
-  if (clock > wayAt || (way && plan && plan.g !== GOALS[goalIndex])) { way = wayFrom(state.x, state.z, state.heading); wayAt = clock + 0.25; }
+  if (clock > wayAt || (way && plan && plan.g !== theGoal())) { way = wayFrom(state.x, state.z, state.heading); wayAt = clock + 0.25; }
   wayArrows.material.depthTest = world.visible;   // over Google's city the street's height isn't known ahead: drawn on top there
   let n = 0;
   if (way) {
@@ -2017,6 +2118,289 @@ function wayFrame() {
   }
   wayArrows.count = n;
   wayArrows.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- street names: getting to know the neighborhood ----------
+// The sign at the top always says the street he is on. Signs over the corners ahead say which streets are coming. A tap on a
+// name lights the whole street up in blue and shows the name big. The sign at the top opens a map: there any street can be
+// tapped, and the green button leads him to it. A street he drives on for the first time gives a star and turns yellow on the map.
+const streetEl = document.getElementById('street'), streetText = streetEl.querySelector('b');
+const bigEl = document.getElementById('bigname');
+const known = new Set(saved('yoel-streets', []));
+const namesAll = new Set(pieces.filter((p) => !p.cut).map((p) => p.name));
+let here = null, hereNext = null, namesAt = -1;
+const who = () => (mode === 'bus' ? state : drone);
+function streetUnder(me) {   // the nearest street, but at a corner the one he is driving along
+  const fx = Math.sin(me.heading), fz = Math.cos(me.heading);
+  let best = null;
+  for (const p of pieces) {
+    if (p.cut) continue;
+    for (let i = 1; i < p.pts.length; i++) {
+      const a = p.pts[i - 1], b = p.pts[i], len = p.cum[i] - p.cum[i - 1];
+      if (!len) continue;
+      const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+      const t = clamp((me.x - a[0]) * ux + (me.z - a[1]) * uz, 0, len);
+      const d = Math.hypot(a[0] + ux * t - me.x, a[1] + uz * t - me.z), along = ux * fx + uz * fz;
+      const cost = d + (1 - Math.abs(along)) * 12;
+      if (!best || cost < best.cost) best = { cost, d, p, s: p.cum[i - 1] + t, ahead: along >= 0 };
+    }
+  }
+  return best;
+}
+function showBig(name) {
+  bigEl.textContent = streetName(name);
+  bigEl.classList.remove('go'); void bigEl.offsetWidth; bigEl.classList.add('go');
+}
+// the whole street, lit in blue for a while
+const litMat = new THREE.MeshBasicMaterial({ color: 0x0a84ff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+const litMesh = new THREE.Mesh(new THREE.BufferGeometry(), litMat);
+litMesh.frustumCulled = false; litMesh.visible = false; litMesh.renderOrder = 7;
+scene.add(litMesh);
+let litUntil = -1;
+function lightUp(name) {
+  const pos = [];
+  for (const p of pieces) if (p.name === name) for (let i = 1; i < p.pts.length; i++) {
+    const a = p.pts[i - 1], b = p.pts[i], len = p.cum[i] - p.cum[i - 1];
+    if (!len) continue;
+    const w = Math.max(1.4, p.w * 0.3), nx = (-(b[1] - a[1]) / len) * w, nz = ((b[0] - a[0]) / len) * w;
+    pos.push(a[0] + nx, 0, a[1] + nz, b[0] + nx, 0, b[1] + nz, b[0] - nx, 0, b[1] - nz, a[0] + nx, 0, a[1] + nz, b[0] - nx, 0, b[1] - nz, a[0] - nx, 0, a[1] - nz);
+  }
+  litMesh.geometry.dispose();
+  litMesh.geometry = new THREE.BufferGeometry();
+  litMesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  litUntil = clock + 9;
+}
+const tellStreet = (name) => { lightUp(name); showBig(name); };
+// go to a street: the nearest spot of it becomes the next stop
+function goStreet(name) {
+  const me = who();
+  let best = null;
+  for (const p of pieces) if (p.name === name && !p.cut) for (let i = 1; i < p.pts.length; i++) {
+    const a = p.pts[i - 1], b = p.pts[i], len = p.cum[i] - p.cum[i - 1];
+    if (!len) continue;
+    const t = clamp(((me.x - a[0]) * (b[0] - a[0]) + (me.z - a[1]) * (b[1] - a[1])) / len, Math.min(12, len / 2), Math.max(len - 12, len / 2)) / len;   // a little into the street, not on its corner
+    const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = Math.hypot(q[0] - me.x, q[1] - me.z);
+    if (!best || d < best.d) best = { d, q };
+  }
+  if (!best || boarding) return false;
+  tellStreet(name);
+  if (name === here) return true;   // he is on it already
+  streetGoal = { kind: 'street', name, at: best.q };
+  showGoal();
+  goalWait = clock + 0.8;
+  wayAt = -1;
+  return true;
+}
+// the signs over the corners ahead
+const cornerSigns = Array.from({ length: 6 }, () => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, fog: false, toneMapped: false }));
+  s.visible = false; s.renderOrder = 7;
+  scene.add(s);
+  return s;
+});
+function placeCornerSigns(on, me) {
+  let n = 0;
+  if (on && mode === 'bus') {
+    let p = on.p, ahead = on.ahead, d = ahead ? p.len - on.s : on.s;
+    for (let k = 0; k < 3 && d < 240; k++) {
+      const node = ahead ? p.b : p.a, at = ahead ? p.pts[p.pts.length - 1] : p.pts[0], back = ahead ? p.pts[p.pts.length - 2] : p.pts[1];
+      const len = Math.hypot(at[0] - back[0], at[1] - back[1]) || 1, fx = (at[0] - back[0]) / len, fz = (at[1] - back[1]) / len;
+      const names = [...new Set(corners.get(node).filter((q) => q.name !== p.name && !q.cut).map((q) => q.name))];
+      if (d > 4) names.slice(0, 2).forEach((name, row) => {
+        const s = cornerSigns[n++];
+        if (!s) return;
+        if (s.userData.name !== name) { s.userData.name = name; s.material.map = signTex(name); s.material.needsUpdate = true; }
+        const off = p.w / 2 + 2.5;
+        s.userData.spot = [at[0] - fz * off, at[1] + fx * off, row, k];
+        s.renderOrder = 14 - k;
+        s.visible = true;
+      });
+      const next = corners.get(node).filter((q) => q !== p && q.name === p.name && !q.cut)[0];
+      if (!next) break;
+      ahead = next.a === node; p = next; d += p.len;
+    }
+  }
+  for (let i = n; i < cornerSigns.length; i++) cornerSigns[i].visible = false;
+}
+// a touch on one of those signs (true: it was one, so no joystick)
+function touchSign(e) {
+  const v = new THREE.Vector3();
+  for (const s of cornerSigns) {
+    if (!s.visible) continue;
+    v.copy(s.position).project(camera);
+    if (v.z > 1) continue;
+    const px = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360) / camera.position.distanceTo(s.position);
+    if (Math.abs(e.clientX - (v.x + 1) * innerWidth / 2) < (s.scale.x * px) / 2 + 12 && Math.abs(e.clientY - (1 - v.y) * innerHeight / 2) < (s.scale.y * px) / 2 + 14) { startSound(); tellStreet(s.userData.name); return true; }
+  }
+  return false;
+}
+function namesFrame() {
+  const me = who();
+  if (clock > namesAt) {
+    namesAt = clock + 0.25;
+    const on = streetUnder(me);
+    const name = on && on.d < 30 ? on.p.name : null;
+    if (name && name !== here && name === hereNext) {
+      const first = here === null;
+      here = name;
+      streetText.textContent = streetName(name);
+      if (mode === 'bus' && !known.has(name)) {
+        known.add(name);
+        save('yoel-streets', [...known]);
+        if (!first) { stars += 1; save('yoel-stars', stars); starsEl.textContent = stars; streetEl.classList.remove('new'); void streetEl.offsetWidth; streetEl.classList.add('new'); }
+      }
+      streetEl.classList.remove('turn'); void streetEl.offsetWidth; streetEl.classList.add('turn');
+    }
+    hereNext = name;
+    placeCornerSigns(on, me);
+    if (atlas.open) drawAtlas();
+  }
+  for (const s of cornerSigns) {
+    if (!s.visible) continue;
+    const [x, z, row, k] = s.userData.spot, d = Math.hypot(x - camera.position.x, z - camera.position.z), w = clamp(d * (world.visible ? 0.25 : 0.17), 6.5, 32) * (1 - k * 0.12);
+    s.scale.set(w, w * 0.219, 1);
+    s.position.set(x, ground + (world.visible ? 4.6 : 0.5) + w * 0.12 + (row + k * 1.15) * w * 0.25, z);   // each farther one a step higher, so none hides another
+  }
+  litMesh.visible = clock < litUntil;
+  if (litMesh.visible) {
+    litMesh.position.y = ground + (world.visible ? 0.15 : 0.4);
+    litMat.depthTest = world.visible;
+    litMat.opacity = (0.55 + Math.sin(clock * 5) * 0.2) * Math.min(1, litUntil - clock);
+  }
+}
+
+// the map
+const atlasEl = document.getElementById('atlas'), atlasCv = atlasEl.querySelector('canvas'), atlasPick = document.getElementById('atlasPick'), atlasSign = document.getElementById('atlasSign');
+const atlas = { open: false, x: 0, z: 0, k: 0.7, w: 0, h: 0, sel: null, touches: new Map(), moved: 0 };
+const boxes = map.buildings.map((b) => {
+  let r = 0;
+  for (const q of b.ring) r = Math.max(r, Math.hypot(q[0] - b.ring[0][0], q[1] - b.ring[0][1]));
+  return { ring: b.ring, r };
+});
+const spots = () => GOALS.filter((g) => g.id).map((g) => ({ g, at: placeOf(g.id).at }));
+function drawAtlas() {
+  const { x: cx, z: cz, k, w, h } = atlas, c = atlasCv.getContext('2d'), dpr = atlasCv.width / w;
+  const X = (x) => w / 2 + (x - cx) * k, Z = (z) => h / 2 + (z - cz) * k;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = '#e4e9dc'; c.fillRect(0, 0, w, h);
+  if (k > 0.38) {
+    c.fillStyle = '#cfc8ba';
+    c.beginPath();
+    for (const b of boxes) {
+      const px = X(b.ring[0][0]), py = Z(b.ring[0][1]), r = b.r * k;
+      if (px < -r || px > w + r || py < -r || py > h + r) continue;
+      b.ring.forEach((q, i) => (i ? c.lineTo(X(q[0]), Z(q[1])) : c.moveTo(X(q[0]), Z(q[1]))));
+      c.closePath();
+    }
+    c.fill();
+  }
+  c.lineCap = c.lineJoin = 'round';
+  const seen = pieces.filter((p) => !p.cut && Math.max(...p.pts.map((q) => X(q[0]))) > -20 && Math.min(...p.pts.map((q) => X(q[0]))) < w + 20 && Math.max(...p.pts.map((q) => Z(q[1]))) > -20 && Math.min(...p.pts.map((q) => Z(q[1]))) < h + 20);
+  const path = (list, extra, style) => {
+    c.strokeStyle = style;
+    for (const p of list) { c.lineWidth = Math.max(5, p.w * k * 1.25) + extra; c.beginPath(); p.pts.forEach((q, i) => (i ? c.lineTo(X(q[0]), Z(q[1])) : c.moveTo(X(q[0]), Z(q[1])))); c.stroke(); }
+  };
+  path(seen, 3, '#a9a698');
+  path(seen.filter((p) => !known.has(p.name)), 0, '#ffffff');
+  path(seen.filter((p) => known.has(p.name)), 0, '#ffd60a');
+  if (atlas.sel?.name) path(seen.filter((p) => p.name === atlas.sel.name), 3, '#0a84ff');
+  // names along the streets, the picked one first, never on top of each other
+  const size = clamp(11 + k * 7, 13, 19), taken = [];
+  for (const q of [[who().x, who().z], ...spots().map((s) => s.at)]) for (const [ox, oy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) taken.push([X(q[0]) + ox, Z(q[1]) + oy]);   // no name under a picture
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const name of [...new Set(seen.map((p) => p.name))].sort((a, b) => (b === atlas.sel?.name) - (a === atlas.sel?.name) || (b === here) - (a === here))) {
+    const chosen = name === atlas.sel?.name, text = streetName(name);
+    c.font = `800 ${chosen ? size + 4 : size}px -apple-system, Helvetica, Arial`;
+    const half = c.measureText(text).width / 2 + 5, mine = [];
+    const list = seen.filter((p) => p.name === name).map((p) => { const m = stretch(p, p.len / 2, p.len / 2)[0], a = p.pts[0], b = p.pts[p.pts.length - 1]; return { x: X(m[0]), y: Z(m[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; });
+    list.sort((p, q) => Math.hypot(p.x - w / 2, p.y - h / 2) - Math.hypot(q.x - w / 2, q.y - h / 2));
+    for (const l of list) {
+      if (l.a > Math.PI / 2 + 0.05) l.a -= Math.PI; else if (l.a <= -Math.PI / 2 + 0.05) l.a += Math.PI;
+      const ux = Math.cos(l.a), uy = Math.sin(l.a), dots = [];
+      for (let t = -half; t <= half; t += size * 0.7) dots.push([l.x + ux * t, l.y + uy * t]);
+      if (dots.some(([x, y]) => x < 6 || x > w - 6 || y < 6 || y > h - 6)) continue;
+      if (mine.some((m) => Math.hypot(m.x - l.x, m.y - l.y) < 300)) continue;
+      if (dots.some((d) => taken.some((t) => Math.hypot(d[0] - t[0], d[1] - t[1]) < size * 1.15))) continue;
+      taken.push(...dots); mine.push(l);
+      c.save(); c.translate(l.x, l.y); c.rotate(l.a);
+      c.lineWidth = 4; c.strokeStyle = chosen ? '#0a84ff' : 'rgba(255,255,255,.92)'; c.strokeText(text, 0, 0);
+      c.fillStyle = chosen ? '#fff' : '#17181a'; c.fillText(text, 0, 0);
+      c.restore();
+    }
+  }
+  const disc = (x, y, r, ring, img, emoji) => {
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    if (img) { c.save(); c.beginPath(); c.arc(x, y, r - 2, 0, 7); c.clip(); c.drawImage(img, x - r + 2, y - r + 2, r * 2 - 4, r * 2 - 4); c.restore(); }
+    else { c.font = `${r * 1.15}px system-ui`; c.fillStyle = '#000'; c.fillText(emoji, x, y + r * 0.08); }
+    c.lineWidth = 3.5; c.strokeStyle = ring; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
+  };
+  for (const { g, at } of spots()) disc(X(at[0]), Z(at[1]), 19, atlas.sel?.goal === g ? '#0a84ff' : '#8e8e93', g.img, g.emoji);
+  const to = theGoal();
+  c.strokeStyle = '#34c759'; c.lineWidth = 5; c.beginPath(); c.arc(X(to.at[0]), Z(to.at[1]), 25, 0, 7); c.stroke();
+  // where he is, and which way he looks
+  const me = who(), mx = X(me.x), my = Z(me.z);
+  c.save(); c.translate(mx, my); c.rotate(Math.PI - me.heading);
+  c.fillStyle = '#0a84ff'; c.strokeStyle = '#fff'; c.lineWidth = 3.5;
+  c.beginPath(); c.moveTo(0, -22); c.lineTo(15, 16); c.lineTo(0, 8); c.lineTo(-15, 16); c.closePath(); c.stroke(); c.fill();
+  c.restore();
+}
+function openAtlas(on) {
+  atlas.open = on;
+  atlasEl.classList.toggle('on', on);
+  atlas.touches.clear();
+  if (!on) return;
+  const me = who(), r = atlasEl.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+  Object.assign(atlas, { x: me.x, z: me.z, w: r.width, h: r.height, k: 0.7 });
+  atlasCv.width = Math.round(r.width * dpr); atlasCv.height = Math.round(r.height * dpr);
+  document.getElementById('atlasKnown').textContent = `${known.size} / ${namesAll.size}`;
+  pickOnAtlas(here ? { name: here } : null);
+}
+function pickOnAtlas(sel) {
+  atlas.sel = sel;
+  atlasPick.classList.toggle('on', !!sel);
+  if (sel) {
+    atlasSign.className = sel.name ? 'sign' : 'face';
+    if (sel.name) atlasSign.textContent = streetName(sel.name); else atlasSign.innerHTML = pictureOf(sel.goal);
+    document.getElementById('atlasGo').style.display = sel.name === here && sel.name ? 'none' : 'grid';   // he is there already
+  }
+  drawAtlas();
+}
+function zoomAtlas(f, px = atlas.w / 2, py = atlas.h / 2) {
+  const k = clamp(atlas.k * f, 0.2, 2.6), gx = atlas.x + (px - atlas.w / 2) / atlas.k, gz = atlas.z + (py - atlas.h / 2) / atlas.k;
+  atlas.x = gx - (px - atlas.w / 2) / k; atlas.z = gz - (py - atlas.h / 2) / k; atlas.k = k;
+  drawAtlas();
+}
+function tapAtlas(px, py) {
+  const { x, z, k, w, h } = atlas, gx = x + (px - w / 2) / k, gz = z + (py - h / 2) / k;
+  const spot = spots().map((s) => ({ ...s, d: Math.hypot(s.at[0] - gx, s.at[1] - gz) * k })).sort((a, b) => a.d - b.d)[0];
+  if (spot && spot.d < 24) { pickOnAtlas({ goal: spot.g }); return; }
+  const on = onStreet(gx, gz);
+  if (on && on.d * k < 34) pickOnAtlas({ name: on.p.name });
+}
+{
+  const at = (e) => { const r = atlasCv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  atlasCv.addEventListener('pointerdown', (e) => { e.preventDefault(); try { atlasCv.setPointerCapture(e.pointerId); } catch (x) { /* a made-up touch */ } if (!atlas.touches.size) atlas.moved = 0; atlas.touches.set(e.pointerId, at(e)); });
+  atlasCv.addEventListener('pointermove', (e) => {
+    const was = atlas.touches.get(e.pointerId);
+    if (!was) return;
+    const now = at(e), other = [...atlas.touches].find(([id]) => id !== e.pointerId)?.[1];
+    atlas.moved += Math.hypot(now[0] - was[0], now[1] - was[1]);
+    atlas.touches.set(e.pointerId, now);
+    const share = other ? 0.5 : 1;
+    atlas.x -= ((now[0] - was[0]) * share) / atlas.k; atlas.z -= ((now[1] - was[1]) * share) / atlas.k;
+    if (other) zoomAtlas(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(was[0] - other[0], was[1] - other[1]) || 1), (now[0] + other[0]) / 2, (now[1] + other[1]) / 2);
+    else drawAtlas();
+  });
+  atlasCv.addEventListener('pointerup', (e) => { const p = atlas.touches.get(e.pointerId); atlas.touches.delete(e.pointerId); if (p && atlas.moved < 14 && !atlas.touches.size) tapAtlas(...p); });   // an unsteady finger still counts as a tap
+  atlasCv.addEventListener('pointercancel', (e) => atlas.touches.delete(e.pointerId));
+  atlasCv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAtlas(Math.exp(-e.deltaY * 0.002), ...at(e)); }, { passive: false });
+  const tap = (id, f) => document.getElementById(id).addEventListener('pointerdown', (e) => { e.preventDefault(); f(); });
+  tap('atlasClose', () => openAtlas(false));
+  tap('atlasIn', () => zoomAtlas(1.5));
+  tap('atlasOut', () => zoomAtlas(1 / 1.5));
+  tap('atlasGo', () => { const s = atlas.sel; openAtlas(false); if (s?.name) goStreet(s.name); else if (s?.goal) chooseGoal(GOALS.indexOf(s.goal)); });
+  streetEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); openAtlas(true); });
+  addEventListener('resize', () => { if (atlas.open) openAtlas(true); });
 }
 
 // ---------- the family's faces ----------
@@ -2045,6 +2429,7 @@ async function loadFaces() {
   showGoal();
   showRiders();
   showCar();
+  if (placesEl.classList.contains('on')) showPlaces();
 }
 loadFaces().catch((e) => console.warn('faces not shown', e));
 
@@ -2467,6 +2852,7 @@ function frame(now) {
   follow(dt);
   goalFrame();
   wayFrame();
+  namesFrame();
   soundFrame();
   const braking = (input.brake && state.speed > 0.3) || !!boarding;
   brakeMat.color.setHex(braking ? 0xff3324 : 0x8a1810);
@@ -2510,8 +2896,9 @@ window.__game = {
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
-  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); follow(1 / 60); nearBlocks(); draw(performance.now()); } },
-  goto: (i) => { goalIndex = i % GOALS.length; riders = []; showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); namesFrame(); follow(1 / 60); nearBlocks(); draw(performance.now()); } },
+  names: () => ({ here, known: [...known], all: namesAll.size, goal: theGoal().name || theGoal().id || theGoal().emoji, signs: cornerSigns.filter((s) => s.visible).map((s) => s.userData.name), lit: litMesh.visible, atlas: atlas.open, sel: atlas.sel?.name || atlas.sel?.goal?.id }), goStreet, tellStreet, openAtlas, atlas, cornerSigns,
+  choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
   pace, sharp, nearBlocks, keepSmooth, blocks: () => ({ all: blocks.size, near: [...blocks.values()].filter((b) => b.near).length }), info: () => ({ ...renderer.info.render }),
   wheelie: popWheelie, wheelieNow: () => wheelie,
