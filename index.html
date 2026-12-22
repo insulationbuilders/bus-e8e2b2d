@@ -34,7 +34,7 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
-  #horn, #mute, #fly { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+  #horn, #mute, #fly, #car { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
   #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
     background: #ff9f0a; font-size: 38px; }
@@ -43,6 +43,18 @@
     background: #0a84ff; font-size: 30px; }
   #fly.on { background: #ffc400; }
   #fly svg { width: 36px; height: 36px; }
+  #fly img { width: 46px; height: 46px; object-fit: contain; }
+  #car { right: calc(24px + env(safe-area-inset-right)); bottom: calc(214px + env(safe-area-inset-bottom)); width: 62px; height: 62px;
+    background: #fff; font-size: 30px; border-color: #34c759; }
+  #car img { width: 50px; height: 50px; object-fit: contain; pointer-events: none; }
+  #garage { position: fixed; left: 50%; bottom: calc(292px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; gap: 10px;
+    padding: 10px; border-radius: 28px; background: rgba(255, 255, 255, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); touch-action: none; }
+  #garage.on { display: flex; }
+  #garage .tile { position: relative; width: 74px; height: 74px; border-radius: 22px; background: #e9edf2; border: 4px solid transparent; box-sizing: border-box;
+    display: grid; place-items: center; font-size: 40px; }
+  #garage .tile.on { border-color: #34c759; background: #fff; }
+  #garage .tile > img:first-child { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  #garage .who { position: absolute; right: -8px; top: -8px; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; pointer-events: none; }
   @keyframes honk { 30% { transform: scale(1.35); box-shadow: 0 0 0 18px rgba(255, 159, 10, .35); } }
   #mute { left: calc(18px + env(safe-area-inset-left)); top: calc(64px + env(safe-area-inset-top)); width: 46px; height: 46px;
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
@@ -80,6 +92,8 @@
 <div id="prizes"></div>
 <div id="horn">📣</div>
 <div id="fly"></div>
+<div id="car"></div>
+<div id="garage"></div>
 <div id="mute">🔊</div>
 <div id="speed">0</div>
 <script src="key.js"></script>
@@ -603,6 +617,8 @@ marker(placeOf('school'), '🏫', '#34c759');
 }
 
 // ---------- the bus ----------
+const lambert = (hex) => new THREE.MeshLambertMaterial({ color: hex });
+const brakeMat = new THREE.MeshBasicMaterial({ color: 0x6a1410 });   // tail lights: bright while braking
 const bus = new THREE.Group();
 const flashers = [];
 let stopArm = null;
@@ -696,8 +712,220 @@ let stopArm = null;
   }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 7.4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.14, 0); bus.add(shadow);
+  shadow.userData.shadow = true;
+  for (const sx of [-1, 1]) box(0.34, 0.16, 0.06, brakeMat, sx * 0.92, 1.08, -3.42);   // tail lights
 }
 scene.add(bus);
+
+// ---------- the family's other vehicles ----------
+// A white pickup, a dark grey SUV and an e-bike with fat tires. Same joystick; each has its own size, speed and turn.
+function partsFor(group) {
+  group.userData.spin = [];   // wheels that roll
+  group.userData.turn = [];   // what turns with the steering
+  const add = (mesh, x = 0, y = 0, z = 0, parent = group) => { mesh.position.set(x, y, z); parent.add(mesh); return mesh; };
+  const box = (w, h, d, mat, x, y, z, parent) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z, parent);
+  // a side view ([z forward, y up] points) pushed out to the vehicle's width
+  const profile = (pts, width, mat) => {
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))), { depth: width, bevelEnabled: false });
+    g.rotateY(-Math.PI / 2);
+    g.translate(width / 2, 0, 0);
+    return add(new THREE.Mesh(g, mat));
+  };
+  // a thin sheet between two points of the side view: a windshield
+  const slab = (z1, y1, z2, y2, width, mat) => {
+    const len = Math.hypot(z2 - z1, y2 - y1);
+    let ny = (z2 - z1) / len, nz = -(y2 - y1) / len;
+    if (ny < 0) { ny = -ny; nz = -nz; }
+    const m = add(new THREE.Mesh(new THREE.BoxGeometry(width, 0.04, len), mat), 0, (y1 + y2) / 2 + ny * 0.012, (z1 + z2) / 2 + nz * 0.012);
+    m.rotation.x = -Math.atan2(y2 - y1, z2 - z1);
+    return m;
+  };
+  // a bar from one point to another
+  const rod = (a, b, t, mat, parent = group) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(t, t, A.distanceTo(B)), mat);
+    m.position.copy(A).add(B).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), B.clone().sub(A).normalize());
+    parent.add(m);
+    return m;
+  };
+  const wheel = (r, w, x, z, tire, hub, steer, parent = group) => {
+    const holder = new THREE.Group();
+    holder.position.set(x, r, z);
+    parent.add(holder);
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 20), tire);
+    wh.rotation.z = Math.PI / 2;
+    wh.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r * 0.6, w + 0.03, 16), hub));
+    wh.add(new THREE.Mesh(new THREE.BoxGeometry(r * 1.22, w + 0.05, r * 0.22), tire));   // a bar across the hub, so the rolling shows
+    wh.userData.r = r;
+    holder.add(wh);
+    group.userData.spin.push(wh);
+    if (steer) group.userData.turn.push(holder);
+    return holder;
+  };
+  const shadow = (w, d) => {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
+    s.rotation.x = -Math.PI / 2;
+    s.userData.shadow = true;
+    return add(s, 0, 0.14, 0);
+  };
+  return { add, box, profile, slab, rod, wheel, shadow };
+}
+const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffbe8 });
+
+// the white pickup: a long hood, four doors, an open bed
+const pickup = new THREE.Group();
+{
+  const p = partsFor(pickup);
+  const white = lambert(0xf6f6f3), black = lambert(0x17181a), glass = lambert(0x22303d), chrome = lambert(0xb9bec4);
+  const W = 2.04;
+  p.profile([[2.95, 0.42], [2.97, 1.05], [2.9, 1.36], [1.3, 1.42], [0.75, 1.93], [-0.85, 1.93], [-0.95, 1.38], [-2.95, 1.38], [-2.97, 0.42]], W, white);
+  p.profile([[1.16, 1.47], [0.76, 1.86], [-0.8, 1.86], [-0.87, 1.47]], W + 0.03, glass);   // side windows
+  p.box(W + 0.05, 0.42, 0.1, white, 0, 1.66, 0.02);                                       // the post between the doors
+  p.slab(1.3, 1.42, 0.75, 1.93, W * 0.88, glass);                                         // windshield
+  p.box(W * 0.8, 0.34, 0.05, glass, 0, 1.66, -0.93);                                      // rear window
+  p.box(W - 0.24, 0.03, 1.82, lambert(0x2b2d30), 0, 1.385, -1.95);                        // the open bed
+  p.box(1.5, 0.5, 0.06, black, 0, 0.95, 2.96);                                            // grille
+  p.box(1.52, 0.07, 0.04, chrome, 0, 0.97, 3.0);
+  p.box(0.34, 0.11, 0.03, lambert(0xd9a521), 0, 0.97, 3.02);                              // the gold badge
+  p.box(W + 0.06, 0.24, 0.22, chrome, 0, 0.52, 2.9);                                      // bumpers
+  p.box(W + 0.06, 0.24, 0.22, chrome, 0, 0.52, -2.9);
+  for (const sx of [-1, 1]) {
+    p.box(0.26, 0.3, 0.06, lampMat, sx * 0.88, 1.0, 2.965);
+    p.box(0.13, 0.4, 0.06, brakeMat, sx * (W / 2 - 0.08), 1.12, -2.96);
+    p.box(0.1, 0.12, 0.22, black, sx * (W / 2 + 0.1), 1.5, 1.0);                          // mirrors
+    p.box(0.05, 0.05, 0.16, black, sx * (W / 2 + 0.02), 1.3, 0.55);                       // door handles
+    p.box(0.05, 0.05, 0.16, black, sx * (W / 2 + 0.02), 1.3, -0.45);
+    p.wheel(0.43, 0.3, sx * (W / 2 - 0.06), 1.85, black, chrome, true);
+    p.wheel(0.43, 0.3, sx * (W / 2 - 0.06), -1.85, black, chrome, false);
+  }
+  p.shadow(2.5, 6.5);
+}
+
+// the dark grey SUV: the roof slopes down to the back like a coupe
+const suv = new THREE.Group();
+{
+  const p = partsFor(suv);
+  const grey = lambert(0x4b5058), black = lambert(0x121315), glass = lambert(0x161d25), rim = lambert(0xa9aeb5);
+  const W = 1.9;
+  p.profile([[2.36, 0.38], [2.38, 0.8], [2.25, 0.98], [1.05, 1.1], [0.3, 1.6], [-0.45, 1.63], [-1.75, 1.3], [-2.3, 1.2], [-2.38, 1.0], [-2.38, 0.38]], W, grey);
+  p.profile([[0.93, 1.14], [0.33, 1.54], [-0.45, 1.56], [-1.5, 1.3], [-1.62, 1.14]], W + 0.03, glass);   // side windows
+  p.box(W + 0.05, 0.4, 0.08, grey, 0, 1.36, -0.3);
+  p.slab(1.02, 1.12, 0.33, 1.58, W * 0.86, glass);                                         // windshield
+  p.slab(-0.58, 1.6, -1.62, 1.335, W * 0.78, glass);                                       // the long rear window
+  p.box(W + 0.04, 0.2, 4.6, black, 0, 0.49, 0);                                            // dark sill all round
+  p.box(1.3, 0.14, 0.06, black, 0, 0.5, 2.345);
+  for (const sx of [-1, 1]) {
+    p.box(0.34, 0.22, 0.06, black, sx * 0.2, 0.7, 2.36);                                   // the two-part grille
+    p.box(0.44, 0.11, 0.06, lampMat, sx * 0.68, 0.86, 2.335);
+    p.box(0.6, 0.09, 0.06, brakeMat, sx * 0.6, 1.08, -2.335);
+    p.box(0.1, 0.1, 0.2, grey, sx * (W / 2 + 0.09), 1.2, 0.8);
+    p.wheel(0.39, 0.27, sx * (W / 2 - 0.05), 1.43, black, rim, true);
+    p.wheel(0.39, 0.27, sx * (W / 2 - 0.05), -1.43, black, rim, false);
+  }
+  p.shadow(2.3, 5.2);
+}
+
+// the e-bike: fat tires, a long seat, a rider with a helmet
+const bike = new THREE.Group();
+{
+  const p = partsFor(bike);
+  const black = lambert(0x1b1c1f), grey = lambert(0x8d9299), seat = lambert(0x5a3a22), shirt = lambert(0x0a84ff), jeans = lambert(0x2a3b66), skin = lambert(0xd9a47a);
+  const R = 0.36;
+  p.wheel(R, 0.15, 0, -0.62, black, grey, false);
+  // the front end turns as one: wheel, fork, handlebar, light
+  const front = new THREE.Group();
+  front.position.set(0, 0, 0.5);
+  bike.add(front);
+  bike.userData.turn.push(front);
+  p.wheel(R, 0.15, 0, 0.12, black, grey, false, front);
+  for (const sx of [-1, 1]) p.rod([sx * 0.1, R, 0.12], [sx * 0.1, 0.92, -0.06], 0.05, grey, front);
+  p.rod([0, 0.9, -0.06], [0, 1.1, -0.1], 0.06, black, front);
+  p.box(0.62, 0.045, 0.045, black, 0, 1.1, -0.1, front);
+  p.box(0.13, 0.13, 0.08, lampMat, 0, 0.88, 0.05, front);
+  p.box(0.17, 0.03, 0.42, grey, 0, 0.75, 0.12, front);                                     // fenders
+  p.box(0.17, 0.03, 0.46, grey, 0, 0.75, -0.66);
+  const crank = [0, 0.38, 0], head = [0, 0.9, 0.42], saddle = [0, 0.84, -0.28], axle = [0, R, -0.62];
+  p.rod(crank, head, 0.09, black);
+  p.rod(saddle, head, 0.07, black);
+  p.rod(crank, saddle, 0.07, black);
+  p.rod(crank, axle, 0.06, black);
+  p.rod(saddle, axle, 0.05, black);
+  p.box(0.13, 0.26, 0.4, lambert(0x2c2f34), 0, 0.62, 0.12);                                // the battery
+  p.box(0.2, 0.09, 0.62, seat, 0, 0.9, -0.42);                                             // the long seat
+  p.box(0.1, 0.06, 0.04, brakeMat, 0, 0.8, -0.9);
+  for (const sx of [-1, 1]) {                                                              // the rider
+    p.rod([sx * 0.1, 0.99, -0.3], [sx * 0.14, 0.64, 0.06], 0.13, jeans);
+    p.rod([sx * 0.14, 0.64, 0.06], [sx * 0.14, 0.36, 0.0], 0.1, jeans);
+    p.rod([sx * 0.19, 1.43, -0.1], [sx * 0.28, 1.13, 0.38], 0.08, shirt);
+  }
+  p.rod([0, 0.98, -0.3], [0, 1.5, -0.08], 0.28, shirt);
+  p.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), skin), 0, 1.66, -0.02);
+  p.add(new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), lambert(0xff3b30)), 0, 1.68, -0.03);   // helmet
+  p.shadow(0.8, 2.1);
+}
+for (const m of [pickup, suv, bike]) { m.visible = false; scene.add(m); }
+
+// what each one is like to drive. half = half its width and length, door = where a child gets in (right side), cam = how far
+// behind, how high, and how high over Google's city the camera sits
+const hullOf = ([hx, hz]) => [[-hx * 0.95, hz - 0.1], [hx * 0.95, hz - 0.1], [0, hz], [-hx, 0], [hx, 0], [-hx * 0.95, 0.1 - hz], [hx * 0.95, 0.1 - hz], [0, -hz]];
+const VEHICLES = [
+  { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
+  { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
+  { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 8, accel: 3.2, wheelbase: 2.4, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [170, 30, 900, 0.025], horn: [2093, 2637, 'triangle', 0.9] },
+];
+for (const v of VEHICLES) v.model.scale.setScalar(v.size);
+
+// a small picture of each, taken from the model itself, for the buttons
+function pictureOf3D(model, size = 320) {
+  const rt = new THREE.WebGLRenderTarget(size, size);
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8f80, 1.5));
+  const lamp = new THREE.DirectionalLight(0xfff3dd, 1.9);
+  lamp.position.set(-4, 7, 5);
+  sc.add(lamp);
+  const home = model.parent, shown = model.visible;
+  const shadows = model.children.filter((o) => o.userData.shadow);
+  shadows.forEach((o) => model.remove(o));
+  model.visible = true;
+  sc.add(model);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const mid = bounds.getCenter(new THREE.Vector3()), r = bounds.getSize(new THREE.Vector3()).length() / 2;
+  const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 200);
+  cam.layers.enableAll();
+  cam.position.copy(mid).add(new THREE.Vector3(-0.9, 0.48, 1).normalize().multiplyScalar((r / Math.sin((13 * Math.PI) / 180)) * 0.9));
+  cam.lookAt(mid);
+  const was = renderer.getClearColor(new THREE.Color()), wasAlpha = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.render(sc, cam);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(was, wasAlpha);
+  rt.dispose();
+  shadows.forEach((o) => model.add(o));
+  model.visible = shown;
+  home.add(model);
+  // what comes back is bottom row first and not yet in screen colours
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d'), img = x.createImageData(size, size);
+  const toScreen = Array.from({ length: 256 }, (_, i) => { const v = i / 255; return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+  for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+    const from = ((size - 1 - row) * size + col) * 4, to = (row * size + col) * 4;
+    img.data[to] = toScreen[px[from]]; img.data[to + 1] = toScreen[px[from + 1]]; img.data[to + 2] = toScreen[px[from + 2]]; img.data[to + 3] = px[from + 3];
+  }
+  x.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+for (const v of VEHICLES) { try { v.pic = pictureOf3D(v.model); } catch (e) { console.warn('no picture of the', v.id, e); } }
+const picOf = (v) => (v.pic ? `<img src="${v.pic}" alt="">` : v.emoji);
+const saved = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private browsing */ } };
+let vehicle = VEHICLES.find((v) => v.id === saved('yoel-car', 'bus')) || VEHICLES[0];
+VEHICLES.forEach((v) => { v.model.visible = v === vehicle; });
 
 // start on Avenue O in front of the house, in the right-hand lane, facing east
 const state = { x: 0, z: 0, heading: Math.PI / 2, speed: 0, steer: 0 };
@@ -741,7 +969,9 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  if (stick.id !== null || (e.target.closest && e.target.closest('#horn, #mute, #fly'))) return;
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage');
+  if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
+  if (stick.id !== null || button) return;
   stick.id = e.pointerId;
   stick.x0 = clamp(e.clientX, 80, innerWidth - 80);
   stick.y0 = clamp(e.clientY, 80, innerHeight - 80);
@@ -789,8 +1019,8 @@ function readInput() {
 }
 
 // ---------- driving: it never crashes, it only comes to a soft stop ----------
-const MAX = 13, REVERSE = 3.5, WHEELBASE = 4.6;
-const HULL = [[-1.1, 3.4], [1.1, 3.4], [0, 3.5], [-1.15, 0], [1.15, 0], [-1.1, -3.4], [1.1, -3.4], [0, -3.5]];
+const REVERSE = 3.5;
+let HULL = hullOf(vehicle.half);   // the points of the vehicle that may not go into a wall or a parked car
 const blocked = (x, z, heading) => {
   const s = Math.sin(heading), c = Math.cos(heading);
   return HULL.some(([lx, lz]) => { const px = x + lx * c + lz * s, pz = z - lx * s + lz * c; return insideBuilding(px, pz) || (world.visible && insideCar(px, pz)); });
@@ -807,19 +1037,20 @@ function drive(dt) {
   }
   state.steer += (input.steer - state.steer) * Math.min(1, dt * 6);
   if (input.gas) {
-    const top = MAX * (0.3 + 0.7 * Math.min(1, input.gas));   // a small push is slow, a full push is full speed
-    if (state.speed < top) state.speed = Math.min(top, state.speed + 3.4 * dt * (state.speed < 0 ? 2.5 : 1));
+    const top = vehicle.max * (0.3 + 0.7 * Math.min(1, input.gas));   // a small push is slow, a full push is full speed
+    if (state.speed < top) state.speed = Math.min(top, state.speed + vehicle.accel * dt * (state.speed < 0 ? 2.5 : 1));
     else state.speed -= 4 * dt;
   } else if (input.brake) state.speed -= (state.speed > 0.05 ? 8 : 2.2) * dt;
   else state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 4.5 * dt);
-  state.speed = Math.max(-REVERSE, Math.min(MAX, state.speed));
+  state.speed = Math.max(-REVERSE, Math.min(vehicle.max, state.speed));
   const lock = 0.52 / (1 + Math.abs(state.speed) * 0.09);
-  const heading = state.heading - (state.speed / WHEELBASE) * Math.tan(state.steer * lock) * dt;
+  const heading = state.heading - (state.speed / vehicle.wheelbase) * Math.tan(state.steer * lock) * dt;
   const x = state.x + Math.sin(heading) * state.speed * dt;
   const z = state.z + Math.cos(heading) * state.speed * dt;
   const out = x < LIMIT.x0 || x > LIMIT.x1 || z < LIMIT.z0 || z > LIMIT.z1;
   if (out || blocked(x, z, heading)) {
-    state.speed *= -0.12;
+    if (!out && blocked(state.x, state.z, state.heading)) unstick();   // already inside something: back to the street, never stuck
+    else state.speed *= -0.12;
   } else {
     state.x = x; state.z = z; state.heading = heading;
   }
@@ -828,8 +1059,14 @@ function drive(dt) {
   // (the bus used to climb onto houses).
   const g = groundReady ? groundAt(state.x, state.z, ground + 2.5) : null;
   if (g !== null && Math.abs(g - ground) < 0.7) ground += (g - ground) * 0.15;
-  bus.position.set(state.x, ground, state.z);
-  bus.rotation.y = state.heading;
+  const m = vehicle.model;
+  m.position.set(state.x, ground, state.z);
+  // the bike leans into its turns
+  m.rotation.set(0, state.heading, vehicle.id === 'bike' ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 : 0, 'YXZ');
+  const grow = clamp((clock - swapAt) / 0.3, 0, 1);   // a vehicle just switched to pops up
+  m.scale.setScalar(vehicle.size * (0.5 + 0.5 * grow * (2 - grow)));
+  for (const w of m.userData.spin || []) w.rotation.x += (state.speed / (w.userData.r * vehicle.size)) * dt;
+  for (const t of m.userData.turn || []) t.rotation.y = -state.steer * lock * (vehicle.id === 'bike' ? 1.6 : 1.2);
 }
 
 // ---------- a small job: follow the arrow to the picture, get a star ----------
@@ -919,8 +1156,6 @@ const ridersEl = document.getElementById('riders');
 const prizeEl = document.getElementById('prize');
 const prizesEl = document.getElementById('prizes');
 const PRIZES = ['🍕', '🍝', '🍫'];
-const saved = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
-const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private browsing */ } };
 let stars = +saved('yoel-stars', 0) || 0;
 let prizes = saved('yoel-prizes', [0, 0, 0]);
 if (!Array.isArray(prizes) || prizes.length !== 3) prizes = [0, 0, 0];
@@ -937,7 +1172,7 @@ function showGoal() {
 showGoal();
 function showRiders() {
   ridersEl.classList.toggle('on', riders.length > 0);
-  ridersEl.innerHTML = '🚌 ' + riders.map((r) => `<span>${pictureOf(r)}</span>`).join('');
+  ridersEl.innerHTML = picOf(vehicle) + ' ' + riders.map((r) => `<span>${pictureOf(r)}</span>`).join('');
 }
 function showPrizes(fresh = -1) {
   prizesEl.innerHTML = PRIZES.map((p, i) => `<div>${p} <b${i === fresh ? ' class="new"' : ''}>${prizes[i]}</b></div>`).join('');
@@ -980,8 +1215,8 @@ function nextGoal() {
   showGoal();
   goalWait = clock + 1.2;
 }
-// where the bus's door is (its right side, toward the front)
-const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading); return [state.x - 1.5 * c + 1.4 * s, state.z + 1.5 * s + 1.4 * c]; };
+// where a child gets in: the vehicle's right side
+const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading), [lx, lz] = vehicle.door; return [state.x + lx * c + lz * s, state.z - lx * s + lz * c]; };
 const ease = (t) => t * t * (3 - 2 * t);
 function stand(sprite, x, z, hop = 0, size = 1) {
   sprite.visible = size > 0.02;
@@ -1039,6 +1274,130 @@ function goalFrame() {
   }
 }
 
+// ---------- the way there: green arrows on the street ----------
+// The arrow at the top points straight at the place. These run along the streets to it, turn by turn, and flow the way to go.
+const cornerOf = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+const pieces = map.streets.map((st) => {
+  const cum = [0];
+  for (let i = 1; i < st.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(st.pts[i][0] - st.pts[i - 1][0], st.pts[i][1] - st.pts[i - 1][1]));
+  return { pts: st.pts, cum, len: cum[cum.length - 1], a: cornerOf(st.pts[0]), b: cornerOf(st.pts[st.pts.length - 1]) };
+}).filter((p) => p.len > 0);
+const corners = new Map();   // each corner: the street pieces that meet there
+for (const p of pieces) for (const n of [p.a, p.b]) { if (!corners.has(n)) corners.set(n, []); corners.get(n).push(p); }
+// the nearest spot on any street: which piece, and how far along it
+function onStreet(x, z) {
+  let best = null;
+  for (const p of pieces) for (let i = 1; i < p.pts.length; i++) {
+    if (p.cut) break;
+    const a = p.pts[i - 1], b = p.pts[i];
+    const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+    if (!l2) continue;
+    const t = clamp(((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / l2, 0, 1);
+    const d = Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - z);
+    if (!best || d < best.d) best = { d, p, s: p.cum[i - 1] + t * Math.sqrt(l2), dir: [(b[0] - a[0]) / Math.sqrt(l2), (b[1] - a[1]) / Math.sqrt(l2)] };
+  }
+  return best;
+}
+// a stretch of one piece, from s0 to s1 metres along it (either way)
+function stretch(p, s0, s1) {
+  const at = (s) => {
+    let i = 1;
+    while (i < p.pts.length - 1 && p.cum[i] < s) i++;
+    const t = clamp((s - p.cum[i - 1]) / (p.cum[i] - p.cum[i - 1] || 1), 0, 1);
+    return [p.pts[i - 1][0] + (p.pts[i][0] - p.pts[i - 1][0]) * t, p.pts[i - 1][1] + (p.pts[i][1] - p.pts[i - 1][1]) * t];
+  };
+  const lo = Math.min(s0, s1) + 0.01, hi = Math.max(s0, s1) - 0.01;
+  const inner = p.pts.filter((q, i) => p.cum[i] > lo && p.cum[i] < hi);
+  if (s1 < s0) inner.reverse();
+  return [at(s0), ...inner, at(s1)];
+}
+// from every corner: how far it is to the place, and which piece leads there
+let plan = null;
+function planTo(g) {
+  const end = onStreet(g.at[0], g.at[1]);
+  const dist = new Map([[end.p.a, end.s]]), via = new Map(), open = new Set([end.p.a, end.p.b]), done = new Set();
+  if (!dist.has(end.p.b) || end.p.len - end.s < dist.get(end.p.b)) dist.set(end.p.b, end.p.len - end.s);
+  for (;;) {
+    let n = null;
+    for (const k of open) if (n === null || dist.get(k) < dist.get(n)) n = k;
+    if (n === null) break;
+    open.delete(n);
+    done.add(n);
+    for (const p of corners.get(n)) {
+      const m = p.a === n ? p.b : p.a;
+      if (done.has(m)) continue;
+      const d = dist.get(n) + p.len;
+      if (d < (dist.get(m) ?? Infinity)) { dist.set(m, d); via.set(m, p); open.add(m); }
+    }
+  }
+  plan = { g, end, dist, via };
+}
+// a few stubs at the map's edge join nothing: they are left out, so there is a way from everywhere
+planTo(GOALS[goalIndex]);
+for (const p of pieces) p.cut = !plan.dist.has(p.a);
+// the streets from here to the place, as a line of points (the first 250 m or so of it)
+function wayFrom(x, z, heading, far = 250) {
+  const g = GOALS[goalIndex];
+  if (!plan || plan.g !== g) planTo(g);
+  const { end, dist, via } = plan;
+  const me = onStreet(x, z);
+  if (me.p === end.p) return stretch(me.p, me.s, end.s);
+  // which end of this street to leave by: the nearer way, but going on ahead is better than turning round
+  const fwd = [Math.sin(heading), Math.cos(heading)];
+  const ends = [[me.p.a, 0], [me.p.b, me.p.len]].filter(([n]) => dist.has(n)).map(([n, s]) => {
+    const q = stretch(me.p, me.s, s);
+    const behind = q.length > 1 && (q[1][0] - q[0][0]) * fwd[0] + (q[1][1] - q[0][1]) * fwd[1] < 0;
+    return { n, s, q, cost: Math.abs(s - me.s) + dist.get(n) + (behind ? 60 : 0) };
+  }).sort((a, b) => a.cost - b.cost);
+  if (!ends.length) return null;
+  const pts = ends[0].q;
+  let n = ends[0].n, run = Math.abs(ends[0].s - me.s);
+  while (run < far) {
+    const p = via.get(n);
+    if (!p) { pts.push(...stretch(end.p, n === end.p.a ? 0 : end.p.len, end.s).slice(1)); break; }
+    pts.push(...stretch(p, p.a === n ? 0 : p.len, p.a === n ? p.len : 0).slice(1));
+    run += p.len;
+    n = p.a === n ? p.b : p.a;
+  }
+  return pts;
+}
+const WAY_ARROWS = 18, WAY_GAP = 7;
+const wayGeo = new THREE.ShapeGeometry(new THREE.Shape([[0, 2.2], [1.5, -0.4], [1.5, -1.9], [0, 0.7], [-1.5, -1.9], [-1.5, -0.4]].map(([x, y]) => new THREE.Vector2(x, y))));
+wayGeo.rotateX(Math.PI / 2);   // flat on the street, pointing forward
+const wayArrows = new THREE.InstancedMesh(wayGeo, new THREE.MeshBasicMaterial({ color: 0x34c759, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, fog: false }), WAY_ARROWS);
+wayArrows.frustumCulled = false;
+wayArrows.renderOrder = 8;
+wayArrows.count = 0;
+scene.add(wayArrows);
+let way = null, wayAt = -1;
+const wayDummy = new THREE.Object3D();
+function wayFrame() {
+  const show = mode === 'bus' && !boarding;
+  wayArrows.visible = show;
+  if (!show) return;
+  if (clock > wayAt || (way && plan && plan.g !== GOALS[goalIndex])) { way = wayFrom(state.x, state.z, state.heading); wayAt = clock + 0.25; }
+  wayArrows.material.depthTest = world.visible;   // over Google's city the street's height isn't known ahead: drawn on top there
+  let n = 0;
+  if (way) {
+    let next = 5 + ((clock * 6) % WAY_GAP), run = 0;
+    for (let i = 1; i < way.length && n < WAY_ARROWS; i++) {
+      const a = way[i - 1], b = way[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!len) continue;
+      for (; next <= run + len && n < WAY_ARROWS; next += WAY_GAP) {
+        const t = (next - run) / len;
+        wayDummy.position.set(a[0] + (b[0] - a[0]) * t, ground + 0.32, a[1] + (b[1] - a[1]) * t);
+        wayDummy.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        wayDummy.scale.setScalar(Math.min(1, (next - 3) / 6, (5 + WAY_ARROWS * WAY_GAP - next) / 14));   // they grow in near the bus and shrink away far off
+        wayDummy.updateMatrix();
+        wayArrows.setMatrixAt(n++, wayDummy.matrix);
+      }
+      run += len;
+    }
+  }
+  wayArrows.count = n;
+  wayArrows.instanceMatrix.needsUpdate = true;
+}
+
 // ---------- the family's faces ----------
 // The page is public, so the photos are not in it: faces.bin is locked, and only the family's own link (it ends in #f= and a
 // key) opens it. The key never leaves this device: what follows # is not sent to the web server. Without it: the emoji, as before.
@@ -1061,8 +1420,10 @@ async function loadFaces() {
     if (g.sprite) { g.sprite.material.map.dispose(); g.sprite.material.map = childPicture(g); }
     else marker(placeOf(g.id), g.emoji, g.color, img);
   }
+  for (const v of VEHICLES) if (v.face && faces[v.face]) v.who = faces[v.face];   // whose it is, on its picture
   showGoal();
   showRiders();
+  showCar();
 }
 loadFaces().catch((e) => console.warn('faces not shown', e));
 
@@ -1100,14 +1461,13 @@ scene.add(droneShadow);
 const flyEl = document.getElementById('fly');
 const DRONE_ICON = '<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M11 11 29 29M29 11 11 29"/><circle cx="9" cy="9" r="6"/><circle cx="31" cy="9" r="6"/><circle cx="9" cy="31" r="6"/><circle cx="31" cy="31" r="6"/><rect x="15" y="15" width="10" height="10" rx="2.5" fill="#fff" stroke="none"/></svg>';
 function showFly() {
-  flyEl.innerHTML = mode === 'bus' ? DRONE_ICON : '🚌';   // the picture is what a tap gives him
+  flyEl.innerHTML = mode === 'bus' ? DRONE_ICON : picOf(vehicle);   // the picture is what a tap gives him
   flyEl.classList.toggle('on', mode !== 'bus');
 }
-showFly();
 function toggleFly() {
   if (boarding || mode === 'landing') return;   // not while children are getting on or off
   if (mode === 'bus') {
-    Object.assign(drone, { x: state.x, z: state.z, y: ground + 3.4, heading: state.heading, speed: 0, turn: 0 });
+    Object.assign(drone, { x: state.x, z: state.z, y: ground + vehicle.top, heading: state.heading, speed: 0, turn: 0 });
     mode = 'drone';
     droneModel.visible = droneShadow.visible = true;
   } else mode = 'landing';
@@ -1132,14 +1492,55 @@ function droneFrame(dt) {
     if (d > 0.01) { drone.x += (dx / d) * step; drone.z += (dz / d) * step; }
     if (d > 6) drone.heading = Math.atan2(dx, dz);
     drone.speed = 0; drone.turn = 0;
-    if (d < 8) drone.y += clamp(ground + 3.4 - drone.y, -22 * dt, 22 * dt);
-    if (d < 0.5 && drone.y < ground + 3.6) { mode = 'bus'; droneModel.visible = droneShadow.visible = false; showFly(); }
+    if (d < 8) drone.y += clamp(ground + vehicle.top - drone.y, -22 * dt, 22 * dt);
+    if (d < 0.5 && drone.y < ground + vehicle.top + 0.2) { mode = 'bus'; droneModel.visible = droneShadow.visible = false; showFly(); }
   }
   droneModel.position.set(drone.x, drone.y, drone.z);
   droneModel.rotation.set((drone.speed / FLY_MAX) * 0.28, drone.heading, drone.turn * 0.3, 'YXZ');   // it leans the way it goes
   rotors.forEach((r, i) => { r.rotation.y += dt * (38 + i * 2); });
   droneShadow.position.set(drone.x, ground + 0.35, drone.z);
 }
+
+// ---------- switching vehicle ----------
+// One button shows what he is driving; a tap opens the four pictures, a tap on one swaps it in, right where he is.
+const carEl = document.getElementById('car');
+const garageEl = document.getElementById('garage');
+let swapAt = -9;
+function showCar() {
+  carEl.innerHTML = picOf(vehicle);
+  garageEl.innerHTML = VEHICLES.map((v, i) => `<div class="tile${v === vehicle ? ' on' : ''}" data-i="${i}">${picOf(v)}${v.who ? `<img class="who" src="${v.who}" alt="">` : ''}</div>`).join('');
+}
+// back onto the middle of the nearest street, facing along it
+function unstick() {
+  const near = onStreet(state.x, state.z);
+  const way = near.dir[0] * Math.sin(state.heading) + near.dir[1] * Math.cos(state.heading) < 0 ? -1 : 1;
+  const q = stretch(near.p, near.s, near.s)[0];
+  Object.assign(state, { x: q[0], z: q[1], heading: Math.atan2(near.dir[0] * way, near.dir[1] * way), speed: 0 });
+}
+function setVehicle(v) {
+  if (!v || boarding || mode !== 'bus') return false;   // not while children get on or off, and not from the air
+  vehicle = v;
+  save('yoel-car', v.id);
+  VEHICLES.forEach((k) => { k.model.visible = k === v; });
+  HULL = hullOf(v.half);
+  state.speed = 0;
+  if (blocked(state.x, state.z, state.heading)) unstick();   // a bus doesn't fit where a bike was
+  swapAt = clock;
+  showCar();
+  showFly();
+  showRiders();
+  return true;
+}
+const openGarage = (on) => garageEl.classList.toggle('on', on);
+carEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); if (!boarding && mode === 'bus') openGarage(!garageEl.classList.contains('on')); });
+garageEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+  if (setVehicle(VEHICLES[+tile.dataset.i])) { honk(); openGarage(false); }
+});
+showCar();
+showFly();
 
 // ---------- camera: behind and above the bus ----------
 const camPos = new THREE.Vector3();
@@ -1160,10 +1561,11 @@ function follow(dt) {
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
   // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
   const above = !world.visible;
-  let back = 15;
-  while (!above && back > 5 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
-  const high = above ? 17 : 7.2 + (15 - back) * 0.45;
-  const ahead = above ? 5 : 9;
+  const [far, low, over] = vehicle.cam;
+  let back = above ? Math.max(far, 12) : far;   // Google's street is a blur from close by
+  while (!above && back > far / 3 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
+  const high = above ? over : low + (far - back) * 0.45;
+  const ahead = above ? 5 : (9 * far) / 15;
   const want = new THREE.Vector3(state.x - s * back, ground + high, state.z - c * back);
   const look = new THREE.Vector3(state.x + s * ahead, ground + 1.8, state.z + c * ahead);
   const k = camReady ? Math.min(1, dt * 3.2) : 1;
@@ -1290,8 +1692,9 @@ function tone(freq, at, len, type = 'sine', vol = 0.2) {
 const chime = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.11, 0.5, 'triangle', 0.22));
 function honk() {
   startSound();
-  tone(311, 0, 0.6, 'sawtooth', 0.16);
-  tone(392, 0, 0.6, 'sawtooth', 0.16);
+  const [f1, f2, type, len] = vehicle.horn;   // the bike rings a bell
+  tone(f1, 0, len, type, 0.16);
+  tone(f2, vehicle.id === 'bike' ? 0.13 : 0, len, type, 0.16);
   hornEl.classList.remove('on');
   void hornEl.offsetWidth;
   hornEl.classList.add('on');
@@ -1301,12 +1704,13 @@ function soundFrame() {
   if (!ctx) return;
   const flying = mode !== 'bus';   // the drone buzzes higher than the bus's engine
   const v = Math.abs(flying ? drone.speed : state.speed), now = ctx.currentTime;
-  const f = flying ? 150 + v * 5 : 46 + v * 7.5 + (input.gas ? 6 : 0);
+  const [e0, e1, cut, vol] = vehicle.engine;   // each has its own voice: the pickup low, the bike a quiet electric whine
+  const f = flying ? 150 + v * 5 : e0 + v * e1 + (input.gas ? 6 : 0);
   sound.voices.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(f * ratio, now, 0.08));
-  sound.filter.frequency.setTargetAtTime(flying ? 1100 + v * 30 : 240 + v * 55 + (input.gas ? 120 : 0), now, 0.1);
-  sound.engine.gain.setTargetAtTime(flying ? 0.06 + v * 0.002 : 0.1 + v * 0.008 + (input.gas ? 0.05 : 0), now, 0.15);
+  sound.filter.frequency.setTargetAtTime(flying ? 1100 + v * 30 : cut + v * 55 + (input.gas ? 120 : 0), now, 0.1);
+  sound.engine.gain.setTargetAtTime(flying ? 0.06 + v * 0.002 : vol * (1 + v * 0.08 + (input.gas ? 0.5 : 0)), now, 0.15);
   // backing up: the beeper every real bus has
-  if (!flying && state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
+  if (!flying && vehicle.id === 'bus' && state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
 }
 hornEl.addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
 muteEl.addEventListener('pointerdown', (e) => {
@@ -1322,7 +1726,7 @@ for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener
 document.addEventListener('visibilitychange', () => { if (sound.ctx) sound.ctx[document.hidden ? 'suspend' : 'resume'](); });
 
 // ---------- loop ----------
-bus.traverse((o) => o.layers.set(1));
+VEHICLES.forEach((v) => v.model.traverse((o) => o.layers.set(1)));
 droneModel.traverse((o) => o.layers.set(1));
 skyLight.layers.enableAll();
 sun.layers.enableAll();
@@ -1353,7 +1757,9 @@ function frame(now) {
   drive(dt);
   follow(dt);
   goalFrame();
+  wayFrame();
   soundFrame();
+  brakeMat.color.setHex((input.brake && state.speed > 0.3) || boarding ? 0xff2a1f : 0x6a1410);
   speedEl.textContent = Math.round(Math.abs(mode === 'bus' ? state.speed : drone.speed) * 2.237);
   const stopped = Math.abs(state.speed) < 0.3;
   // stopped: the warning lights blink in turn; at a stop with children, fast
@@ -1387,7 +1793,10 @@ window.__game = {
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
-  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); follow(1 / 60); draw(performance.now()); } },
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); follow(1 / 60); draw(performance.now()); } },
+  goto: (i) => { goalIndex = i % GOALS.length; riders = []; showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
+  wayFrom,
+  car: (id) => setVehicle(VEHICLES.find((v) => v.id === id)), vehicle: () => vehicle.id, way: () => way, pics: () => VEHICLES.map((v) => v.pic),
   faces: () => GOALS.filter((g) => g.img).map((g) => g.face),
   job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
   goals: GOALS, stick,
