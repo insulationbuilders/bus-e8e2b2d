@@ -880,7 +880,7 @@ const VEHICLES = [
   { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
   { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
   { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
-  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 8, accel: 3.2, wheelbase: 2.4, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [170, 30, 900, 0.025], horn: [2093, 2637, 'triangle', 0.9] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 16, accel: 5, wheelbase: 3.4, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
 ];
 for (const v of VEHICLES) v.model.scale.setScalar(v.size);
 
@@ -1711,6 +1711,8 @@ function startSound() {
   if (sound.ctx) { if (sound.ctx.state === 'suspended') sound.ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
+  // an iPhone with its side switch on silent mutes a web page's sound: this asks to play anyway (newer iPhones only)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older phones */ }
   const ctx = sound.ctx = new AC();
   sound.master = ctx.createGain();
   sound.master.gain.value = sound.on ? 0.9 : 0;
@@ -1757,7 +1759,7 @@ function soundFrame() {
   if (!ctx) return;
   const flying = mode !== 'bus';   // the drone buzzes higher than the bus's engine
   const v = Math.abs(flying ? drone.speed : state.speed), now = ctx.currentTime;
-  const [e0, e1, cut, vol] = vehicle.engine;   // each has its own voice: the pickup low, the bike a quiet electric whine
+  const [e0, e1, cut, vol] = vehicle.engine;   // each has its own voice: the pickup low, the bike a motor's whine that climbs with its speed
   const f = flying ? 150 + v * 5 : e0 + v * e1 + (input.gas ? 6 : 0);
   sound.voices.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(f * ratio, now, 0.08));
   sound.filter.frequency.setTargetAtTime(flying ? 1100 + v * 30 : cut + v * 55 + (input.gas ? 120 : 0), now, 0.1);
