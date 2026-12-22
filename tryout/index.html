@@ -1737,7 +1737,7 @@ function drive(dt) {
   m.position.set(state.x + slide.x - fx * tuck, ground + (airView ? 0 : 0.09) + reach * Math.sin(wheelie), state.z + slide.z - fz * tuck);
   m.rotation.set(-wheelie, state.heading, onBike ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 * (1 - wheelie) : 0, 'YXZ');
   const grow = clamp((clock - swapAt) / 0.3, 0, 1);   // a vehicle just switched to pops up
-  m.scale.setScalar(vehicle.size * (0.5 + 0.5 * grow * (2 - grow)));
+  m.scale.setScalar(vehicle.size * (airView && mode === 'bus' ? 1.9 : 1) * (0.5 + 0.5 * grow * (2 - grow)));
   for (const w of m.userData.spin || []) w.rotation.x += (state.speed / (w.userData.r * vehicle.size)) * dt;
   for (const t of m.userData.turn || []) t.rotation.y = -state.steer * lock * (vehicle.id === 'bike' ? 1.6 : 1.2);
 }
@@ -2112,7 +2112,7 @@ function wayFrame() {
         const t = (next - run) / len;
         wayDummy.position.set(a[0] + (b[0] - a[0]) * t, ground + 0.32, a[1] + (b[1] - a[1]) * t);
         wayDummy.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
-        wayDummy.scale.setScalar(Math.min(1, (next - 3) / 6, (5 + WAY_ARROWS * WAY_GAP - next) / 14));   // they grow in near the bus and shrink away far off
+        wayDummy.scale.setScalar((airView ? 1.5 : 1) * Math.min(1, (next - 3) / 6, (5 + WAY_ARROWS * WAY_GAP - next) / 14));   // they grow in near the bus and shrink away far off
         wayDummy.updateMatrix();
         wayArrows.setMatrixAt(n++, wayDummy.matrix);
       }
@@ -2582,14 +2582,14 @@ function follow(dt) {
   }
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
   // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
-  // (10 m up was tried too: on streets with trees there was nothing to see but leaves)
+  // (10 and 17 m up were tried: on streets with trees there was nothing to see but leaves. So it is about 40, and what he drives is drawn bigger)
   const above = airView;
   const [far, low, over] = vehicle.cam;
-  let back = above ? Math.max(far, 12) : far;   // Google's street is a blur from close by
+  let back = above ? 30 : far;
   while (!above && back > far / 3 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
   if (photoView) back = Math.min(back, 11);   // a photo looks right only from near where it was taken
-  const high = above ? over : photoView ? 3.6 : low * 0.75 + (far - back) * 0.45;
-  const ahead = above ? 5 : (9 * far) / 15;
+  const high = above ? over + 24 : photoView ? 3.6 : low * 0.75 + (far - back) * 0.45;
+  const ahead = above ? 12 : (9 * far) / 15;
   const want = new THREE.Vector3(state.x - s * back, ground + high, state.z - c * back);
   const look = new THREE.Vector3(state.x + s * ahead, ground + 1.8, state.z + c * ahead);
   const hurry = Math.max(0, Math.abs(state.speed) - 16) * 0.12;   // at the bike's speed the camera has to keep up
@@ -2691,12 +2691,15 @@ async function startGoogle(key) {
   window.__game.tiles = tiles;
 }
 let googleFrame = null;
-// Two looks, one button: the real streets (Google's photos; from the air its 3D city), or the drawn 3D city. The button's picture is what a tap gives.
+// Three views, one button: the real streets (Google's photos), the drawn 3D city, and Google's 3D city from high above. The button's picture is what a tap gives.
 const google = { started: false, ready: false, turn: null, credit: null };
 const lookEl = document.getElementById('look');
-let wantReal = false, tilesKey = '';
+let wantReal = false, wantAbove = false, tilesKey = '';   // wantAbove: Google's 3D city, driven from high above
+const inAir = () => mode !== 'bus' || wantAbove;
+const VIEWS = ['real', 'drawn', 'above'], VIEW_PICS = { real: '📷', drawn: '🧊', above: '🌍' };
+const viewNow = () => (wantAbove ? 'above' : wantReal ? 'real' : 'drawn');
 function showLook() {
-  const flying = mode !== 'bus';
+  const flying = inAir();
   airView = wantReal && flying && google.ready;
   photoView = wantReal && !flying && photo.ready;
   const real = airView || photoView;
@@ -2714,17 +2717,17 @@ function showLook() {
   groundGoal = ground;
   pace.hold = 6;
   fit();
-  lookEl.textContent = wantReal ? '🧊' : '🌍';
+  lookEl.textContent = VIEW_PICS[VIEWS[(VIEWS.indexOf(viewNow()) + 1) % 3]];
   showLook.was = `${wantReal}${flying}${google.ready}${photo.ready}`;
 }
 // the look follows what he does: photos on the street, the 3D city from the air (fetched the first time he flies)
 function lookFrame(dt) {
   photoFrame(dt);
-  if (wantReal && mode !== 'bus' && !google.started) {
+  if (wantReal && inAir() && !google.started) {
     google.started = true;
-    startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); });
+    startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); if (wantAbove) setLook('drawn', false); });
   }
-  const flying = mode !== 'bus';
+  const flying = inAir();
   if (flying !== lookFrame.flew) {   // a phone can't hold the photos and the 3D city both: what isn't on screen makes room
     lookFrame.flew = flying;
     if (flying) {
@@ -2738,16 +2741,18 @@ function lookFrame(dt) {
       else { lru.minBytesSize = 0; lru.minSize = 0; try { lru.markAllUnused(); for (let i = 0; i < 80; i++) lru.unloadUnusedContent(); } catch (e) { /* it empties by itself later */ } }
     }
   }
-  if (showLook.was !== `${wantReal}${mode !== 'bus'}${google.ready}${photo.ready}`) showLook();
+  if (showLook.was !== `${wantReal}${flying}${google.ready}${photo.ready}`) showLook();
   lookEl.classList.toggle('wait', wantReal && world.visible);
 }
-function setLook(real, keep = true) {
-  wantReal = !!real && !!tilesKey;
-  if (keep) save('yoel-look-3', wantReal ? 'real' : 'drawn');
+function setLook(view, keep = true) {
+  if (!tilesKey || !VIEWS.includes(view)) view = 'drawn';
+  wantReal = view !== 'drawn'; wantAbove = view === 'above';
+  if (keep) save('yoel-look-3', view);
+  camReady = false;   // straight to the new place, no long flight there
   photo.failed = '';
   showLook();
 }
-lookEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); setLook(!wantReal); });
+lookEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); setLook(VIEWS[(VIEWS.indexOf(viewNow()) + 1) % 3]); });
 
 // ---------- the real streets: Google's street photos ----------
 // Driving through the pictures Google's car took, one every ten metres or so. Google's 3D city is melted from close by (trees
@@ -2909,7 +2914,7 @@ function showCredit(n) {
 }
 // which picture is on screen, and which are fetched ahead of him; many times a second
 function photoFrame(dt) {
-  if (!wantReal || !tilesKey || mode !== 'bus') { slide.x = slide.z = 0; return; }
+  if (!wantReal || !tilesKey || inAir()) { slide.x = slide.z = 0; return; }
   if (photo.count.n >= PHOTO_MONTH) { if (!photo.failed) { photo.failed = 'enough for this month'; wantReal = false; showLook(); } return; }
   if (!photo.started) startPhotos();
   if (!photo.session) return;
@@ -3122,7 +3127,7 @@ droneModel.traverse((o) => o.layers.set(1));
 skyLight.layers.enableAll();
 sun.layers.enableAll();
 function draw(now) {
-  if (googleFrame && wantReal && mode !== 'bus') googleFrame(now);
+  if (googleFrame && wantReal && inAir()) googleFrame(now);
   if (world.visible) {
     camera.layers.enableAll();
     sky.position.copy(camera.position);
@@ -3253,8 +3258,8 @@ if (tilesKey) lookEl.style.display = 'grid';   // no key, no choice: the drawn c
 // the look he chose last time; ?look=drawn or ?look=real in the address wins
 const lookAsked = new URLSearchParams(location.search).get('look');
 // (yoel-look-3: since the street photos came, everyone starts in the real streets; the drawn city is one tap away)
-setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look-3', 'real') !== 'drawn', false);
-Object.assign(window.__game, { look: setLook, lookNow: () => ({ wantReal, ready: google.ready, drawn: world.visible, ground, air: airView, photos: photoView, failed: photo.failed, used: photo.count.n }), photo });
+setLook(lookAsked || saved('yoel-look-3', 'real'), false);
+Object.assign(window.__game, { look: setLook, lookNow: () => ({ view: viewNow(), wantReal, ready: google.ready, drawn: world.visible, ground, air: airView, photos: photoView, failed: photo.failed, used: photo.count.n }), photo });
 </script>
 </body>
 </html>
