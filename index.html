@@ -122,6 +122,9 @@
   #credit { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
     font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; white-space: nowrap; }
   #credit img { height: 16px; }
+  #photoCredit { position: fixed; left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); justify-content: space-between; bottom: calc(3px + env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: center; font-size: 9.5px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
+  #photoCredit img { height: 16px; }
+  #photoCredit a { color: #fff; pointer-events: auto; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #ffd21f; font-size: 64px; transition: opacity .5s; }
 </style>
 </head>
@@ -278,10 +281,13 @@ const world = new THREE.Group();
 scene.add(world);
 world.add(sky);
 
+let airView = false;   // Google's 3D city is on screen (only from the air)
+let photoView = false;   // Google's street photos are on screen
+const slide = { x: 0, z: 0 };   // in the photos everything of his is drawn nearer to the line the photos were taken on: from there nothing leans
 function fit() {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
-  camera.fov = camera.aspect >= 1 ? 58 : world.visible ? 78 : 62;   // a phone held upright sees wider
+  camera.fov = camera.aspect >= 1 ? 58 : airView ? 62 : 78;   // a phone held upright sees wider
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', fit);
@@ -1728,7 +1734,7 @@ function drive(dt) {
   const onBike = vehicle.id === 'bike';
   wheelie += clamp((onBike && clock < wheelieUntil && !boarding && mode === 'bus' ? 0.8 : 0) - wheelie, -5 * dt, 3.2 * dt);
   const reach = 0.62 * vehicle.size, fx = Math.sin(state.heading), fz = Math.cos(state.heading), tuck = reach * (1 - Math.cos(wheelie));
-  m.position.set(state.x - fx * tuck, ground + (world.visible ? 0.09 : 0) + reach * Math.sin(wheelie), state.z - fz * tuck);
+  m.position.set(state.x + slide.x - fx * tuck, ground + (airView ? 0 : 0.09) + reach * Math.sin(wheelie), state.z + slide.z - fz * tuck);
   m.rotation.set(-wheelie, state.heading, onBike ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 * (1 - wheelie) : 0, 'YXZ');
   const grow = clamp((clock - swapAt) / 0.3, 0, 1);   // a vehicle just switched to pops up
   m.scale.setScalar(vehicle.size * (0.5 + 0.5 * grow * (2 - grow)));
@@ -1930,7 +1936,7 @@ placesEl.addEventListener('pointerdown', (e) => {
   if (spot) { if (spot.matches('.map')) openAtlas(true); else chooseGoal(+spot.dataset.i); placesEl.classList.remove('on'); }
 });
 // where a child gets in: the vehicle's right side
-const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading), [lx, lz] = vehicle.door; return [state.x + lx * c + lz * s, state.z - lx * s + lz * c]; };
+const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading), [lx, lz] = vehicle.door; return [state.x + slide.x + lx * c + lz * s, state.z + slide.z - lx * s + lz * c]; };
 const ease = (t) => t * t * (3 - 2 * t);
 function stand(sprite, x, z, hop = 0, size = 1) {
   sprite.visible = size > 0.02;
@@ -2095,7 +2101,7 @@ function wayFrame() {
   wayArrows.visible = show;
   if (!show) return;
   if (clock > wayAt || (way && plan && plan.g !== theGoal())) { way = wayFrom(state.x, state.z, state.heading); wayAt = clock + 0.25; }
-  wayArrows.material.depthTest = world.visible;   // over Google's city the street's height isn't known ahead: drawn on top there
+  wayArrows.material.depthTest = !airView;   // over Google's city the street's height isn't known ahead: drawn on top there
   let n = 0;
   if (way) {
     let next = 5 + ((clock * 6) % WAY_GAP), run = 0;
@@ -2250,14 +2256,14 @@ function namesFrame() {
   }
   for (const s of cornerSigns) {
     if (!s.visible) continue;
-    const [x, z] = s.userData.spot, d = Math.hypot(x - camera.position.x, z - camera.position.z), w = clamp(d * (world.visible ? 0.25 : 0.17), 6.5, 32);
+    const [x, z] = s.userData.spot, d = Math.hypot(x - camera.position.x, z - camera.position.z), w = clamp(d * (airView ? 0.17 : 0.25), 6.5, 32);
     s.scale.set(w, w * 0.219, 1);
-    s.position.set(x, ground + (world.visible ? 4.6 : 0.5) + w * 0.12, z);
+    s.position.set(x, ground + (airView ? 0.5 : 4.6) + w * 0.12, z);
   }
   litMesh.visible = clock < litUntil;
   if (litMesh.visible) {
-    litMesh.position.y = ground + (world.visible ? 0.15 : 0.4);
-    litMat.depthTest = world.visible;
+    litMesh.position.y = ground + (airView ? 0.4 : 0.15);
+    litMat.depthTest = !airView;
     litMat.opacity = (0.55 + Math.sin(clock * 5) * 0.2) * Math.min(1, litUntil - clock);
   }
 }
@@ -2577,11 +2583,12 @@ function follow(dt) {
   const s = Math.sin(state.heading), c = Math.cos(state.heading);
   // Google's city is made from photos taken from the air: it looks right from above the roofs, smeared from the street
   // (10 m up was tried too: on streets with trees there was nothing to see but leaves)
-  const above = !world.visible;
+  const above = airView;
   const [far, low, over] = vehicle.cam;
   let back = above ? Math.max(far, 12) : far;   // Google's street is a blur from close by
   while (!above && back > far / 3 && insideBuilding(state.x - s * back, state.z - c * back)) back -= 1;
-  const high = above ? over : low * 0.75 + (far - back) * 0.45;
+  if (photoView) back = Math.min(back, 11);   // a photo looks right only from near where it was taken
+  const high = above ? over : photoView ? 3.6 : low * 0.75 + (far - back) * 0.45;
   const ahead = above ? 5 : (9 * far) / 15;
   const want = new THREE.Vector3(state.x - s * back, ground + high, state.z - c * back);
   const look = new THREE.Vector3(state.x + s * ahead, ground + 1.8, state.z + c * ahead);
@@ -2598,7 +2605,7 @@ function follow(dt) {
   if (seat && !fixed) {
     const turnBy = Math.atan2(Math.sin(state.heading - eyeHeading), Math.cos(state.heading - eyeHeading));
     eyeHeading = seat < 0.05 || Math.abs(turnBy) > 1.5 ? state.heading : eyeHeading + turnBy * Math.min(1, dt * 8);
-    const [front, up] = vehicle.eye, e = seat * seat * (3 - 2 * seat);
+    const [front] = vehicle.eye, up = photoView ? PHOTO_EYE : vehicle.eye[1], e = seat * seat * (3 - 2 * seat);
     // at the wheel the eyes move with the vehicle; behind the bike they follow a little later. Both look a little into the turn.
     const h = front > 0 ? state.heading : eyeHeading, gaze = eyeHeading - state.steer * 0.2;
     let f = front;
@@ -2608,10 +2615,12 @@ function follow(dt) {
     camera.position.lerpVectors(camPos, eye, e);
     if (front > 0) camera.position.y += Math.sqrt(Math.max(0, Math.sin(Math.PI * e))) * 2.6;   // over the roof on the way in and out, not through it
     camera.lookAt(new THREE.Vector3().lerpVectors(camLook, far, e));
+    camera.position.x += slide.x; camera.position.z += slide.z;
     return;
   }
   camera.position.copy(fixed ? new THREE.Vector3(...fixed.pos) : camPos);
   camera.lookAt(fixed ? new THREE.Vector3(...fixed.look) : camLook);
+  if (!fixed) { camera.position.x += slide.x; camera.position.z += slide.z; }
 }
 
 // ---------- the other look: Google's 3D photo model of the city (needs a key in key.js, and internet) ----------
@@ -2672,7 +2681,7 @@ async function startGoogle(key) {
       // wait for the sharp tiles: the first, coarse ones put the ground kilometres off
       const y = groundAt(state.x, state.z);
       const busy = tiles.stats.downloading + tiles.stats.parsing;
-      if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; turn.updateMatrixWorld(true); levelled = true; google.ready = true; showLook(); }
+      if (y !== null && Math.abs(y) < 150 && !busy) { turn.position.y -= y; turn.updateMatrixWorld(true); levelled = true; google.ready = true; }
     }
     if (now - lastCredit > 1500) {
       lastCredit = now;
@@ -2682,37 +2691,292 @@ async function startGoogle(key) {
   window.__game.tiles = tiles;
 }
 let googleFrame = null;
-// Two looks, one button: Google's real city (photos from the air), or the drawn 3D city. The button's picture is what a tap gives.
+// Two looks, one button: the real streets (Google's photos; from the air its 3D city), or the drawn 3D city. The button's picture is what a tap gives.
 const google = { started: false, ready: false, turn: null, credit: null };
 const lookEl = document.getElementById('look');
 let wantReal = false, tilesKey = '';
 function showLook() {
-  const real = wantReal && google.ready;
+  const flying = mode !== 'bus';
+  airView = wantReal && flying && google.ready;
+  photoView = wantReal && !flying && photo.ready;
+  const real = airView || photoView;
   world.visible = !real;
-  if (google.turn) google.turn.visible = real;
-  if (google.credit) google.credit.style.display = real ? '' : 'none';   // Google's logo and credits whenever its city is on screen
-  groundReady = real;
+  photoQuad.visible = photoView;
+  if (google.turn) google.turn.visible = airView;
+  if (google.credit) google.credit.style.display = airView ? '' : 'none';   // Google's logo and credits whenever its city is on screen
+  photoCredit.style.display = photoView ? '' : 'none';
+  groundReady = airView;
   scene.fog.color.setHex(real ? SKY : HAZE);
   sun.castShadow = shadowsOn && !real;   // Google's photos have their own shadows in them
   scene.fog.near = real ? 500 : 200;
   scene.fog.far = real ? 1500 : 520;
-  if (real) resetGround(); else ground = 0;
+  if (airView) resetGround(); else ground = 0;
   groundGoal = ground;
   pace.hold = 6;
   fit();
   lookEl.textContent = wantReal ? '🧊' : '🌍';
-  lookEl.classList.toggle('wait', wantReal && !google.ready);
+  showLook.was = `${wantReal}${flying}${google.ready}${photo.ready}`;
+}
+// the look follows what he does: photos on the street, the 3D city from the air (fetched the first time he flies)
+function lookFrame(dt) {
+  photoFrame(dt);
+  if (wantReal && mode !== 'bus' && !google.started) {
+    google.started = true;
+    startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); });
+  }
+  const flying = mode !== 'bus';
+  if (flying !== lookFrame.flew) {   // a phone can't hold the photos and the 3D city both: what isn't on screen makes room
+    lookFrame.flew = flying;
+    if (flying) {
+      for (const p of photo.pool.filter((q) => q.of !== photo.cur)) { p.of.art = null; p.wide.dispose(); p.band.dispose(); }
+      photo.pool = photo.pool.filter((q) => q.of === photo.cur);
+      photo.old = null; photo.mix = 1;
+    }
+    const lru = window.__game.tiles?.lruCache;
+    if (lru && TOUCH) {
+      if (flying) { lru.minBytesSize = 90 * 2 ** 20; lru.minSize = 600; }
+      else { lru.minBytesSize = 0; lru.minSize = 0; try { lru.markAllUnused(); for (let i = 0; i < 80; i++) lru.unloadUnusedContent(); } catch (e) { /* it empties by itself later */ } }
+    }
+  }
+  if (showLook.was !== `${wantReal}${mode !== 'bus'}${google.ready}${photo.ready}`) showLook();
+  lookEl.classList.toggle('wait', wantReal && world.visible);
 }
 function setLook(real, keep = true) {
   wantReal = !!real && !!tilesKey;
-  if (keep) save('yoel-look-2', wantReal ? 'real' : 'drawn');
-  if (wantReal && !google.started) {
-    google.started = true;
-    startGoogle(tilesKey).catch((e) => { window.__game.googleError = String(e); console.warn('Google look did not start', e); google.started = false; wantReal = false; showLook(); });
-  }
+  if (keep) save('yoel-look-3', wantReal ? 'real' : 'drawn');
+  photo.failed = '';
   showLook();
 }
 lookEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); setLook(!wantReal); });
+
+// ---------- the real streets: Google's street photos ----------
+// Driving through the pictures Google's car took, one every ten metres or so. Google's 3D city is melted from close by (trees
+// most of all), so on the street it is these, and the 3D city only from the air. The pictures are asked for as he drives, shown
+// with Google's name, date and credit, and never kept.
+// Each is a full circle around the spot where it was taken. Between two spots the picture is laid on the street and on the two
+// rows of houses, so the road runs under the wheels; then it melts into the next one.
+const M_LAT = 111049.6, M_LON = 111412.84 * Math.cos((map.home.lat * Math.PI) / 180) - 93.5 * Math.cos((3 * map.home.lat * Math.PI) / 180);
+const PHOTO_API = 'https://tile.googleapis.com/v1/';
+const PHOTO_MONTH = 45000;   // pictures a month on one device: two devices stay inside what Google gives for free (100,000)
+const photo = { started: false, ready: false, session: '', failed: '', nodes: new Map(), asked: new Set(), busy: 0, loading: 0, pool: [], want: [], cur: null, old: null, mix: 1, lookAt: -9, lost: 0, count: saved('yoel-photos', {}) };
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+if (photo.count.m !== thisMonth()) photo.count = { m: thisMonth(), n: 0 };
+const photoUrl = (path, q = '') => `${PHOTO_API}${path}?session=${photo.session}&key=${tilesKey}${q}`;
+async function startPhotos() {
+  photo.started = true;
+  try {
+    const r = await fetch(`${PHOTO_API}createSession?key=${tilesKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'streetview', language: 'en-US', region: 'US' }) });
+    if (!r.ok) throw new Error(`Google said ${r.status}`);
+    photo.session = (await r.json()).session;
+  } catch (e) {
+    photo.failed = String(e.message || e);
+    photo.started = false;
+    wantReal = false;
+    showLook();
+  }
+}
+// where pictures were taken, asked for by place or by name; each names its neighbours
+async function askSpot(q) {
+  if (photo.asked.has(q) || photo.busy > 7) return;
+  photo.asked.add(q); photo.busy++;
+  try {
+    const r = await fetch(photoUrl('streetview/metadata', q));
+    if (r.ok) {
+      const m = await r.json();
+      if (m.panoId && m.links?.length && /Google/.test(m.copyright || '') && !photo.nodes.has(m.panoId)) {
+        photo.nodes.set(m.panoId, { id: m.panoId, x: (m.lng - map.home.lon) * M_LON, z: -(m.lat - map.home.lat) * M_LAT, turn: (m.heading * Math.PI) / 180, w: m.imageWidth / 4, h: m.imageHeight / 4,
+          links: m.links.map((l) => l.panoId), credit: m.copyright, date: m.date || '', report: m.reportProblemLink || '', art: null });
+      }
+    } else if (r.status !== 404) photo.asked.delete(q);
+  } catch (e) { photo.asked.delete(q); } finally { photo.busy--; }
+}
+const spotName = (id) => `&panoId=${encodeURIComponent(id)}`;
+const askedSpot = (id) => photo.nodes.has(id) || photo.asked.has(spotName(id));
+// a picture's paint: the whole circle small, and a sharp band around the horizon, filled in where he looks
+const BAND = 1024, POOL = TOUCH ? 6 : 8, AHEAD = TOUCH ? 3 : 4, clearCol = new THREE.Color();
+function newArt(n) {
+  const rt = (w, h) => {
+    const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    t.texture.flipY = false;
+    return t;
+  };
+  // no more than a phone can hold: the one farthest from where he is going makes room, never one that is about to be shown
+  let a = null;
+  if (photo.pool.length >= POOL) {
+    const fx = Math.sin(state.heading), fz = Math.cos(state.heading), far = (p) => { const dx = p.of.x - camera.position.x, dz = p.of.z - camera.position.z; return Math.hypot(dx, dz) + (dx * fx + dz * fz < 0 ? 15 : 0); };
+    const free = photo.pool.filter((p) => p.of !== photo.cur && p.of !== photo.old && !photo.want.includes(p.of)).sort((p, q) => far(q) - far(p))[0];
+    if (!free) return false;
+    free.of.art = null;
+    if (free.w === n.w) a = free; else { free.wide.dispose(); free.band.dispose(); photo.pool.splice(photo.pool.indexOf(free), 1); }
+  }
+  if (!a) { a = { w: n.w, wide: rt(n.w / 4, n.h / 4), band: rt(n.w, BAND) }; photo.pool.push(a); }
+  Object.assign(a, { of: n, has: new Set(), got: new Set(), wideLeft: 2, turn: {} });
+  const was = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
+  renderer.getClearColor(clearCol);
+  renderer.setClearColor(0x000000, 0);
+  for (const t of [a.wide, a.band]) { renderer.setRenderTarget(t); renderer.clear(); }
+  renderer.setRenderTarget(was);
+  renderer.setClearColor(clearCol, alpha);
+  n.art = a;
+  return true;
+}
+const putAt = new THREE.Vector2();
+async function getTile(n, z, col, row) {
+  const a = n.art, id = `${z}/${col}/${row}`, mark = a.turn;
+  if (a.has.has(id)) return;
+  a.has.add(id); photo.loading++;
+  try {
+    if (++photo.count.n % 25 === 0) save('yoel-photos', photo.count);
+    const r = await fetch(photoUrl(`streetview/tiles/${id}`, spotName(n.id)));
+    if (!r.ok) throw new Error(String(r.status));
+    const blob = await r.blob();
+    // cut to the part of the picture this square covers (the last ones stick out, and the band leaves out the sky and the hood)
+    const W = z === 3 ? n.w : n.w / 4, H = z === 3 ? n.h : n.h / 4, top = z === 3 ? (n.h - BAND) / 2 : 0, tall = z === 3 ? BAND : H;
+    const x0 = col * 512, y0 = row * 512, w = Math.min(512, W - x0), up = Math.max(0, top - y0), h = Math.min(512, H - y0, top + tall - y0) - up;
+    if (w > 0 && h > 0) {
+      const bit = await createImageBitmap(blob, 0, up, w, h);
+      if (n.art !== a || a.turn !== mark) { bit.close(); return; }   // its place was given to another picture meanwhile
+      const tex = new THREE.Texture(bit);
+      tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+      renderer.copyTextureToTexture(tex, (z === 3 ? a.band : a.wide).texture, null, putAt.set(x0, y0 + up - top));
+      tex.dispose(); bit.close();
+    }
+    if (z === 1) a.wideLeft--;
+    a.got.add(id);
+  } catch (e) { if (n.art === a && a.turn === mark) setTimeout(() => a.has.delete(id), 1500); } finally { photo.loading--; }
+}
+// the squares of a picture that show when looking that way
+function tilesFor(n, yaw, half) {
+  const out = [], cols = Math.ceil(n.w / 512), per = (512 / n.w) * Math.PI * 2;
+  for (let c = 0; c < cols; c++) {
+    const mid = n.turn - Math.PI + (c + 0.5) * per, d = Math.abs(Math.atan2(Math.sin(mid - yaw), Math.cos(mid - yaw)));
+    if (d < half + per / 2) for (let r = Math.floor((n.h - BAND) / 2 / 512); r * 512 < (n.h + BAND) / 2; r++) out.push([c, r, d]);
+  }
+  return out.sort((a, b) => a[2] - b[2]);
+}
+function loadArt(n, yaw, half) {
+  if (!n.art && !newArt(n)) return;
+  getTile(n, 1, 0, 0); getTile(n, 1, 1, 0);
+  for (const [c, r] of tilesFor(n, yaw, half)) getTile(n, 3, c, r);
+}
+const artReady = (n, yaw, half) => !!n.art && n.art.wideLeft <= 0 && tilesFor(n, yaw, half).every(([c, r]) => n.art.got.has(`3/${c}/${r}`));
+// what is drawn: every dot of the screen looks along its line to the road or a row of houses, and takes that spot's colour from the picture
+const photoMat = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+  uniforms: { inv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, mixing: { value: 1 },
+    ...Object.fromEntries(['A', 'B'].flatMap((k) => [[`wide${k}`, { value: null }], [`band${k}`, { value: null }], [`at${k}`, { value: new THREE.Vector4() }], [`tall${k}`, { value: 0.5 }]])) },
+  vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `varying vec2 vP; uniform mat4 inv; uniform vec3 cam; uniform float mixing;
+    uniform sampler2D wideA, bandA, wideB, bandB; uniform vec4 atA, atB; uniform float tallA, tallB;
+    const float PI = 3.14159265;
+    vec3 seen(sampler2D wide, sampler2D band, vec4 at, float tall, vec3 d) {
+      vec2 f = vec2(sin(at.w), -cos(at.w)), l = vec2(-f.y, f.x);   // along the street, across it
+      vec2 off = cam.xz - at.xz;
+      float side = dot(off, l), go = dot(d.xz, l), far = 70.0;
+      if (d.y < -0.001) far = min(far, -cam.y / d.y);
+      if (abs(go) > 0.0001) {   // low down the parked cars stand in front of the houses
+        float to = go > 0.0 ? 1.0 : -1.0, high = cam.y + d.y * (3.8 - to * side) / abs(go);
+        far = min(far, max(2.0, (mix(3.8, 12.5, smoothstep(1.3, 3.6, high)) - to * side) / abs(go)));
+      }
+      vec3 v = vec3(off.x, cam.y - at.y, off.y) + d * far;
+      float yaw = atan(v.x, -v.z) - at.w, up = atan(v.y, length(v.xz));
+      vec2 uv = vec2(fract(0.5 + yaw / (2.0 * PI)), 0.5 - up / PI);
+      vec3 c = textureLod(wide, uv, 0.0).rgb;
+      float y = (uv.y - 0.5) / tall + 0.5;
+      if (y > 0.002 && y < 0.998) { vec4 s = textureLod(band, vec2(uv.x, y), 0.0); c = mix(c, s.rgb / max(s.a, 0.001), smoothstep(0.5, 1.0, s.a)); }
+      return c;
+    }
+    void main() {
+      vec4 p = inv * vec4(vP, 1.0, 1.0);
+      vec3 d = normalize(p.xyz / p.w - cam);
+      vec3 c = seen(wideB, bandB, atB, tallB, d);
+      if (mixing < 0.999) c = mix(seen(wideA, bandA, atA, tallA, d), c, mixing);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+const photoQuad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), photoMat);
+photoQuad.frustumCulled = false; photoQuad.renderOrder = -1000; photoQuad.visible = false;
+scene.add(photoQuad);
+const PHOTO_EYE = 2.45;   // how high the car's camera is over the street
+const photoCredit = document.createElement('div');
+photoCredit.id = 'photoCredit';
+photoCredit.innerHTML = '<img alt="Google Maps" src="https://www.gstatic.com/images/branding/googlelogo/1x/googlelogo_light_color_68x28dp.png"><span></span><a target="_blank" rel="noopener">Report a problem</a>';
+photoCredit.style.display = 'none';
+document.body.append(photoCredit);
+function showCredit(n) {
+  photoCredit.children[1].textContent = `${n.credit.includes('©') ? '' : '© '}${n.credit}${n.date ? ` · ${n.date}` : ''}`;
+  photoCredit.children[2].href = n.report || 'https://www.google.com/maps';
+}
+// which picture is on screen, and which are fetched ahead of him; many times a second
+function photoFrame(dt) {
+  if (!wantReal || !tilesKey || mode !== 'bus') { slide.x = slide.z = 0; return; }
+  if (photo.count.n >= PHOTO_MONTH) { if (!photo.failed) { photo.failed = 'enough for this month'; wantReal = false; showLook(); } return; }
+  if (!photo.started) startPhotos();
+  if (!photo.session) return;
+  camera.updateMatrixWorld();
+  const cx = camera.position.x, cz = camera.position.z, v = Math.max(0, state.speed);
+  const yaw = Math.PI - (seat > 0.5 ? eyeHeading - state.steer * 0.2 : state.heading);   // clockwise from north, as Google counts it
+  const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.1, fx = Math.sin(yaw), fz = -Math.cos(yaw);
+  if (clock > photo.lookAt) {
+    photo.lookAt = clock + 0.1;
+    // get to know the spots around and ahead
+    const reach = 28 + v * 3;
+    for (const n of photo.nodes.values()) {
+      const dx = n.x - cx, dz = n.z - cz, d = Math.hypot(dx, dz);
+      if (d < 22 || (d < reach && dx * fx + dz * fz > d * 0.6)) for (const id of n.links) if (!askedSpot(id)) askSpot(spotName(id));
+    }
+    // the pictures to have: where he is, and the next few; the faster he goes, the farther apart
+    const gap = clamp(v * 0.8, 9, 32), list = [...photo.nodes.values()];
+    photo.want = [];
+    for (let i = 0; i < AHEAD; i++) {
+      const tx = cx + fx * (i * gap - 2), tz = cz + fz * (i * gap - 2);
+      let best = null, bd = i ? gap * 0.6 + 4 : 18;
+      for (const n of list) {
+        const d = Math.hypot(n.x - tx, n.z - tz) - (n.art ? 3 : 0) + (photo.cur && n.date !== photo.cur.date ? 2.5 : 0);   // the same day's pictures where there are any: not summer, winter, summer
+        if (d < bd) { bd = d; best = n; }
+      }
+      // neighbours aren't always named (another year's drive starts, a corner): then ask what there is at that very spot
+      if (!best || bd > 8) {
+        const x = Math.round(tx / 7) * 7, z = Math.round(tz / 7) * 7;
+        askSpot(`&lat=${(map.home.lat - z / M_LAT).toFixed(6)}&lng=${(map.home.lon + x / M_LON).toFixed(6)}&radius=${i ? 14 : 25}`);
+      }
+      if (best && !photo.want.includes(best)) photo.want.push(best);
+    }
+    photo.want.forEach((n, i) => { if (photo.loading < 26) loadArt(n, yaw, half + (i ? 0 : 0.12)); });
+    if (photo.cur?.art) loadArt(photo.cur, yaw - state.steer * 0.35, half + 0.15);   // turning: the side he turns to
+    // the one to show: the last spot he passed is best (what is ahead of him is ahead in the picture too)
+    const cost = (n) => { const dx = n.x - cx, dz = n.z - cz, a = dx * fx + dz * fz; return Math.hypot(dx, dz) + (a > 1 ? a * 0.5 + 1 : 0); };
+    let best = null, bc = 1e9;
+    for (const n of list) if (n.art && n !== photo.cur && artReady(n, yaw, half - 0.1)) { const c = cost(n); if (c < bc) { bc = c; best = n; } }
+    const now = photo.cur?.art ? cost(photo.cur) : 1e9;
+    if (best && bc < now - 1.5 && (photo.mix >= 1 || !photo.ready)) {
+      photo.old = photo.cur?.art && photo.ready ? photo.cur : best;
+      photo.cur = best;
+      photo.mix = photo.old === best ? 1 : 0;
+      showCredit(best);
+    }
+    const lost = !photo.cur?.art || Math.hypot(photo.cur.x - cx, photo.cur.z - cz) > 45;
+    photo.lost = lost ? photo.lost + 1 : 0;
+    if (!lost && !photo.ready) photo.ready = true;
+    else if (photo.lost > 20 && photo.ready) photo.ready = false;   // no pictures here (or no internet): the drawn city till there are
+  }
+  {
+    const c = photo.cur, sx = Math.cos(state.heading), sz = -Math.sin(state.heading), L = photoView && c ? clamp((c.x - state.x) * sx + (c.z - state.z) * sz, -6, 6) * 0.85 : 0, k = Math.min(1, dt * 2.5);
+    slide.x += (L * sx - slide.x) * k; slide.z += (L * sz - slide.z) * k;
+  }
+  photo.mix = Math.min(1, photo.mix + dt / clamp(6 / Math.max(v, 1), 0.18, 0.5));
+  if (!photo.cur?.art) return;
+  const u = photoMat.uniforms;
+  u.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+  u.cam.value.set(cx, camera.position.y - ground, cz);
+  u.mixing.value = photo.old?.art ? photo.mix * photo.mix * (3 - 2 * photo.mix) : 1;
+  for (const [k, n] of [['A', photo.old?.art ? photo.old : photo.cur], ['B', photo.cur]]) {
+    u[`wide${k}`].value = n.art.wide.texture; u[`band${k}`].value = n.art.band.texture;
+    // too far past it the picture would only be blown up: it stays as it is there till the next one comes
+    const dx = cx - n.x, dz = cz - n.z, d = Math.hypot(dx, dz), r = d > 9 ? 1 - (9 + Math.min(4, (d - 9) * 0.3)) / d : 0;
+    u[`at${k}`].value.set(n.x + dx * r, PHOTO_EYE, n.z + dz * r, n.turn); u[`tall${k}`].value = BAND / n.h;
+  }
+}
 
 // ---------- sound ----------
 // Yoel can't hear, so nothing in the game depends on it: every sound has something to see with it (the horn button jumps,
@@ -2858,7 +3122,7 @@ droneModel.traverse((o) => o.layers.set(1));
 skyLight.layers.enableAll();
 sun.layers.enableAll();
 function draw(now) {
-  if (googleFrame) googleFrame(now);
+  if (googleFrame && wantReal && mode !== 'bus') googleFrame(now);
   if (world.visible) {
     camera.layers.enableAll();
     sky.position.copy(camera.position);
@@ -2909,7 +3173,7 @@ function keepSmooth(real) {
     const tiles = window.__game.tiles;
     if (sharp.ratio > 1) setSharp(Math.max(1, sharp.ratio - 0.25));
     else if (world.visible && shadowsOn) { shadowsOn = false; sun.castShadow = false; pace.hold = 2; }   // still slow: no shadows
-    else if (tiles && !world.visible && tiles.errorTarget < 28) tiles.errorTarget += 4;
+    else if (tiles && airView && tiles.errorTarget < 28) tiles.errorTarget += 4;
   } else {
     pace.slow = 0;
     if (fps > 56 && ++pace.good >= 10 && sharp.ratio < sharp.cap) { pace.good = 0; pace.raised = clock; setSharp(Math.min(sharp.cap, sharp.ratio + 0.25)); }
@@ -2922,6 +3186,7 @@ function frame(now) {
   droneFrame(dt);
   drive(dt);
   follow(dt);
+  lookFrame(dt);
   goalFrame();
   wayFrame();
   namesFrame();
@@ -2968,7 +3233,7 @@ window.__game = {
   step: (seconds, v) => { override = v; for (let t = 0; t < seconds; t += 1 / 60) drive(1 / 60); override = null; },
   view: (pos, look) => { window.__game.fixed = pos ? { pos, look } : null; },
   // draw frames by hand (a tab that isn't on screen gets none of its own)
-  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); namesFrame(); follow(1 / 60); nearBlocks(); draw(performance.now()); } },
+  tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); namesFrame(); follow(1 / 60); lookFrame(1 / 60); nearBlocks(); draw(performance.now()); } },
   names: () => ({ here, known: [...known], all: namesAll.size, goal: theGoal().name || theGoal().id || theGoal().emoji, signs: cornerSigns.filter((s) => s.visible).map((s) => s.userData.name), lit: litMesh.visible, atlas: atlas.open, sel: atlas.sel?.name || atlas.sel?.goal?.id }), goStreet, tellStreet, openAtlas, atlas, cornerSigns,
   choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
@@ -2987,9 +3252,9 @@ tilesKey = TILES_KEY;
 if (tilesKey) lookEl.style.display = 'grid';   // no key, no choice: the drawn city only
 // the look he chose last time; ?look=drawn or ?look=real in the address wins
 const lookAsked = new URLSearchParams(location.search).get('look');
-// (yoel-look-2: when the street-level view came, everyone starts in the drawn city once more; Google's is one tap away)
-setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look-2', 'drawn') !== 'drawn', false);
-Object.assign(window.__game, { look: setLook, lookNow: () => ({ wantReal, ready: google.ready, drawn: world.visible, ground }) });
+// (yoel-look-3: since the street photos came, everyone starts in the real streets; the drawn city is one tap away)
+setLook(lookAsked ? lookAsked !== 'drawn' : saved('yoel-look-3', 'real') !== 'drawn', false);
+Object.assign(window.__game, { look: setLook, lookNow: () => ({ wantReal, ready: google.ready, drawn: world.visible, ground, air: airView, photos: photoView, failed: photo.failed, used: photo.count.n }), photo });
 </script>
 </body>
 </html>
