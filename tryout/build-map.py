@@ -35,6 +35,8 @@ PLACES = [
     ('friend', 'Friend', (-73.968868, 40.61164)),
     ('dad', 'Dad', (-73.948651, 40.612053)),
     ('school', 'School', (-73.941932, 40.618589)),
+    ('meat', 'Meat store', (-73.969615, 40.609035)),        # 482 Avenue P, the spot moved 10 m to its front on Avenue P
+    ('gas', 'Gas station', (-73.973802, 40.608974)),        # 2524 65 Street, between 65 Street and Avenue P
 ]
 
 def download():
