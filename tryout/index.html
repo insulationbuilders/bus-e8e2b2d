@@ -87,6 +87,7 @@
     background: #af52de; font-size: 30px; display: none; overflow: hidden; }
   #trick img { width: 52px; height: 52px; object-fit: contain; pointer-events: none; }
   #trick.on { animation: honk .45s ease-out; }
+  @media (max-height: 430px) { #trick { right: calc(98px + env(safe-area-inset-right)); bottom: calc(214px + env(safe-area-inset-bottom)); } }   /* a phone on its side: beside the vehicle, not over the speed */
   #garage { position: fixed; left: 50%; bottom: calc(366px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; grid-template-columns: repeat(3, 74px); gap: 10px;
     padding: 10px; border-radius: 28px; background: rgba(255, 255, 255, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); touch-action: none; }
   #garage.on { display: grid; }
@@ -2033,17 +2034,20 @@ for (const m of [pickup, suv, bike, steel, wedge, red, blue, monster]) { m.visib
 // behind, how high, and how high over Google's city the camera sits; eye = the street-level view: how far in front of the
 // middle and how high (at the windshield, over the hood; behind the bike, so the rider and his wheelies are seen)
 const hullOf = ([hx, hz]) => [[-hx * 0.95, hz - 0.1], [hx * 0.95, hz - 0.1], [0, hz], [-hx, 0], [hx, 0], [-hx * 0.95, 0.1 - hz], [hx * 0.95, 0.1 - hz], [0, -hz]];
+const TOP = 67.06;   // metres a second: 150 miles an hour, all of them (and the drone)
+// a gentle push is still slow; only a full push is full speed
+const speedFor = (gas) => 4 + (TOP - 4) * Math.min(1, gas) ** 2;
 const VEHICLES = [
-  { id: 'bus', model: bus, emoji: '🚌', size: 1, max: 13, accel: 3.4, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], eye: [1.9, 2.45], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
-  { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', size: 1, max: 15, accel: 4.4, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], eye: [0.75, 1.95], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
-  { id: 'suv', model: suv, emoji: '🚙', size: 1, max: 16, accel: 5.4, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], eye: [0.2, 1.72], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
-  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', size: 1.4, max: 40.3, accel: 9.5, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], eye: [-4.6, 2.3], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
+  { id: 'bus', model: bus, emoji: '🚌', corner: 8, size: 1, voice: 13, accel: 7, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], eye: [1.9, 2.45], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
+  { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', corner: 8, size: 1, voice: 15, accel: 8.5, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], eye: [0.75, 1.95], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
+  { id: 'suv', model: suv, emoji: '🚙', corner: 8.5, size: 1, voice: 16, accel: 10, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], eye: [0.2, 1.72], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', corner: 10, size: 1.4, voice: 40.3, accel: 14, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], eye: [-4.6, 2.3], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
   // the wild ones: seen from behind, low over the street, because half the fun is looking at them (the third number: how far behind in Google's photos). over: rolls over parked cars
-  { id: 'steel', model: steel, emoji: '🛻', corner: 8, size: 1, max: 27, accel: 9, wheelbase: 3.7, half: [1.02, 2.85], door: [-1.4, 0.3], top: 2.4, cam: [12.5, 5.8, 15], eye: [-7.4, 2.5, -6.2], engine: [190, 13, 700, 0.03], horn: [330, 415, 'sawtooth', 0.5] },
-  { id: 'wedge', model: wedge, emoji: '🏎️', corner: 8.5, size: 1, max: 34, accel: 9.5, wheelbase: 3.5, half: [1.0, 2.4], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [92, 8.5, 850, 0.055], horn: [466, 587, 'sawtooth', 0.4] },
-  { id: 'red', model: red, emoji: '🏎️', corner: 8.5, size: 1, max: 34, accel: 9.5, wheelbase: 3.5, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [104, 9.5, 950, 0.055], horn: [494, 622, 'sawtooth', 0.4] },
-  { id: 'blue', model: blue, emoji: '🏎️', corner: 8.5, size: 1, max: 38, accel: 10.5, wheelbase: 3.6, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [74, 7.5, 760, 0.06], horn: [440, 554, 'sawtooth', 0.4] },
-  { id: 'monster', model: monster, emoji: '🚚', over: true, size: 1, max: 17, accel: 6, wheelbase: 3.9, half: [1.5, 2.5], door: [-1.9, 0.3], top: 3.8, cam: [14.5, 7.4, 17], eye: [-11, 4.7, -8.2], engine: [33, 6.5, 420, 0.11], horn: [156, 196, 'sawtooth', 0.8] },
+  { id: 'steel', model: steel, emoji: '🛻', corner: 8, size: 1, voice: 27, accel: 14, wheelbase: 3.7, half: [1.02, 2.85], door: [-1.4, 0.3], top: 2.4, cam: [12.5, 5.8, 15], eye: [-7.4, 2.5, -6.2], engine: [190, 13, 700, 0.03], horn: [330, 415, 'sawtooth', 0.5] },
+  { id: 'wedge', model: wedge, emoji: '🏎️', corner: 8.5, size: 1, voice: 34, accel: 15, wheelbase: 3.5, half: [1.0, 2.4], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [92, 8.5, 850, 0.055], horn: [466, 587, 'sawtooth', 0.4] },
+  { id: 'red', model: red, emoji: '🏎️', corner: 8.5, size: 1, voice: 34, accel: 15, wheelbase: 3.5, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [104, 9.5, 950, 0.055], horn: [494, 622, 'sawtooth', 0.4] },
+  { id: 'blue', model: blue, emoji: '🏎️', corner: 8.5, size: 1, voice: 38, accel: 16, wheelbase: 3.6, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [74, 7.5, 760, 0.06], horn: [440, 554, 'sawtooth', 0.4] },
+  { id: 'monster', model: monster, emoji: '🚚', over: true, corner: 8, size: 1, voice: 17, accel: 9, wheelbase: 3.9, half: [1.5, 2.5], door: [-1.9, 0.3], top: 3.8, cam: [14.5, 7.4, 17], eye: [-11, 4.7, -8.2], engine: [33, 6.5, 420, 0.11], horn: [156, 196, 'sawtooth', 0.8] },
 ];
 for (const v of VEHICLES) v.model.scale.setScalar(v.size);
 
@@ -2224,24 +2228,28 @@ function resetGround() {
   found.sort((a, b) => a - b);
   if (found.length) ground = found[Math.min(1, found.length - 1)];
 }
-function drive(dt) {
+function drive(dt) {   // at full speed in small steps, so it can't jump through a wall
+  const n = Math.max(1, Math.ceil((Math.abs(state.speed) * dt) / 0.8));
+  for (let i = 0; i < n; i++) driveStep(dt / n);
+}
+function driveStep(dt) {
   readInput();
   if (boarding || mode !== 'bus') {
     // at a stop the bus brakes by itself and waits until the children are on or off; it also waits while the drone flies
     input.gas = 0; input.brake = 0; input.steer = 0;
-    state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), Math.max(15, Math.abs(state.speed) * 2.5) * dt);   // fast: harder, so it stops near the stop
+    state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), Math.max(15, Math.abs(state.speed) * 5) * dt);   // fast: harder, so it stops near the stop
   }
   state.steer += (input.steer - state.steer) * Math.min(1, dt * 6);
   const fast = Math.max(0, state.speed - 16) * 0.6;   // the faster the bike goes, the harder it slows down when he lets go
   if (input.gas) {
-    let top = vehicle.max * (0.3 + 0.7 * Math.min(1, input.gas));   // a small push is slow, a full push is full speed
-    const bend = vehicle.corner ? clamp((Math.abs(state.steer) - 0.15) / 0.6, 0, 1) : 0;   // the fast cars slow down by themselves for a turn, so they make it round the corner
+    let top = speedFor(input.gas);
+    const bend = vehicle.corner ? clamp((Math.abs(state.steer) - 0.15) / 0.6, 0, 1) : 0;   // they slow down by themselves for a turn, so they make it round the corner
     top = Math.min(top, top + (vehicle.corner - top) * bend || top);
     if (state.speed < top) state.speed = Math.min(top, state.speed + vehicle.accel * dt * (state.speed < 0 ? 2.5 : 1));
     else state.speed = Math.max(top, state.speed - (4 + fast + bend * 16) * dt);
   } else if (input.brake) state.speed -= (state.speed > 0.05 ? 8 + fast : 2.2) * dt;
   else if (wheelie < 0.1) state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), (4.5 + fast) * dt);   // on its back wheel it keeps rolling
-  state.speed = Math.max(-REVERSE, Math.min(vehicle.max, state.speed));
+  state.speed = Math.max(-REVERSE, Math.min(TOP, state.speed));
   const lock = 0.52 / (1 + Math.abs(state.speed) * 0.09);
   const heading = state.heading - (state.speed / vehicle.wheelbase) * Math.tan(state.steer * lock) * dt;
   const x = state.x + Math.sin(heading) * state.speed * dt;
@@ -3041,7 +3049,7 @@ loadFaces().catch((e) => console.warn('faces not shown', e));
 // ---------- fly mode: a drone takes off from the bus ----------
 // One button switches. The bus stays parked and the drone flies over the roofs with the same joystick (up = go, sideways = turn,
 // down = back), always at one height, so there is nothing it can hit. Switching back, it flies home to the bus and lands on it.
-const FLY_HEIGHT = 42, FLY_MAX = 24;
+const FLY_HEIGHT = 42;
 const drone = { x: 0, z: 0, y: 0, heading: 0, speed: 0, turn: 0 };
 let mode = 'bus';   // 'bus' | 'drone' | 'landing'
 const droneModel = new THREE.Group();
@@ -3090,8 +3098,8 @@ function droneFrame(dt) {
   if (mode === 'drone') {
     readInput();
     drone.turn += (input.steer - drone.turn) * Math.min(1, dt * 5);
-    const want = input.gas ? FLY_MAX * (0.3 + 0.7 * Math.min(1, input.gas)) : input.brake ? -8 : 0;   // let go and it hovers
-    drone.speed += clamp(want - drone.speed, -14 * dt, 10 * dt);
+    const want = input.gas ? speedFor(input.gas) : input.brake ? -8 : 0;   // let go and it hovers
+    drone.speed += clamp(want - drone.speed, -Math.max(14, drone.speed * 1.5) * dt, 14 * dt);
     drone.heading -= drone.turn * 1.5 * dt;
     drone.x = clamp(drone.x + Math.sin(drone.heading) * drone.speed * dt, LIMIT.x0, LIMIT.x1);
     drone.z = clamp(drone.z + Math.cos(drone.heading) * drone.speed * dt, LIMIT.z0, LIMIT.z1);
@@ -3107,7 +3115,7 @@ function droneFrame(dt) {
     if (d < 0.5 && drone.y < ground + vehicle.top + 0.2) { mode = 'bus'; droneModel.visible = droneShadow.visible = false; showFly(); }
   }
   droneModel.position.set(drone.x, drone.y, drone.z);
-  droneModel.rotation.set((drone.speed / FLY_MAX) * 0.28, drone.heading, drone.turn * 0.3, 'YXZ');   // it leans the way it goes
+  droneModel.rotation.set((drone.speed / TOP) * 0.28, drone.heading, drone.turn * 0.3, 'YXZ');   // it leans the way it goes
   rotors.forEach((r, i) => { r.rotation.y += dt * (38 + i * 2); });
   droneShadow.position.set(drone.x, ground + 0.35, drone.z);
 }
@@ -3652,7 +3660,7 @@ function dirtBike(ctx, out) {
   const band = filter('bandpass', 2100, 0.7), breath = gain(0.15), breathing = gain(0.25), hissLevel = gain(0);
   hiss.connect(band); band.connect(breath); bang.connect(breathing); breathing.connect(breath.gain); breath.connect(hissLevel); hissLevel.connect(out);
   bang.start(); half.start(); hiss.start();
-  const GEARS = [7, 13, 20, 29, 41];
+  const GEARS = [7, 13, 20, 29, 41, 54, 68];
   let gear = 0, rev = 0, cut = 0;
   const to = (param, v, t, k) => param.setTargetAtTime(v, t, k);
   return {
@@ -3710,10 +3718,11 @@ function soundFrame() {
   const onBike = !flying && vehicle.id === 'bike', dt = clamp(now - (sound.was || now), 0, 0.1);
   sound.was = now;
   if (onBike) sound.dirt.run(v, input.gas, wheelie > 0.15, dt, now); else sound.dirt.quiet(now);
-  const f = flying ? 150 + v * 5 : e0 + v * e1 + (input.gas ? 6 : 0);
+  const w = flying ? 14 * (1 - Math.exp(-v / 14)) : vehicle.voice * (1 - Math.exp(-v / vehicle.voice));   // the pitch climbs quickly at first, then hardly: no whining at full speed
+  const f = flying ? 150 + w * 5 : e0 + w * e1 + (input.gas ? 6 : 0);
   sound.voices.forEach(({ o, ratio }) => o.frequency.setTargetAtTime(f * ratio, now, 0.08));
-  sound.filter.frequency.setTargetAtTime(flying ? 1100 + v * 30 : cut + v * 55 + (input.gas ? 120 : 0), now, 0.1);
-  sound.engine.gain.setTargetAtTime(onBike ? 0 : flying ? 0.06 + v * 0.002 : vol * (1 + v * 0.08 + (input.gas ? 0.5 : 0)), now, 0.15);
+  sound.filter.frequency.setTargetAtTime(flying ? 1100 + w * 30 : cut + w * 55 + (input.gas ? 120 : 0), now, 0.1);
+  sound.engine.gain.setTargetAtTime(onBike ? 0 : flying ? 0.06 + w * 0.002 : vol * (1 + w * 0.08 + (input.gas ? 0.5 : 0)), now, 0.15);
   // backing up: the beeper every real bus has
   if (!flying && vehicle.id === 'bus' && state.speed < -0.3 && now > sound.beepAt) { tone(1250, 0, 0.32, 'square', 0.09); sound.beepAt = now + 0.75; }
 }
