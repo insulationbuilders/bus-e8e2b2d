@@ -32,6 +32,7 @@ PLACES = [
     ('school', 'School', (-73.941932, 40.618589)),
     ('meat', 'Meat store', (-73.969615, 40.609035)),        # 482 Avenue P, the spot moved 10 m to its front on Avenue P
     ('mall', 'Mall', (-73.92009, 40.61105)),                # Kings Plaza, its front on Avenue U
+    ('park', 'Park', (-73.930048, 40.604745)),              # Marine Park's nature trail, on Avenue U at East 33 Street; what is inside is made up
     ('water', 'Mill Basin', (-73.91563, 40.61414)),   # Avenue U beside the water, on a stretch Google photographed (that bit of Riviera Drive never was)
     ('gas', 'Gas station', (-73.973802, 40.608974)),        # 2524 65 Street, between 65 Street and Avenue P
 ]
