@@ -213,7 +213,7 @@
 <script>
 // A phone keeps an old copy of the page for a while. So the page asks which version is out (version.txt), when it opens and
 // when he comes back to it, and if it is an old copy it opens the new one. Raise BUILD and version.txt together with every publish.
-const BUILD = 14;
+const BUILD = 15;
 async function newest() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }), v = r.ok ? parseInt(await r.text(), 10) : 0;
@@ -2104,19 +2104,19 @@ for (const m of [pickup, suv, bike, steel, wedge, red, blue, monster]) { m.visib
 // behind, how high, and how high over Google's city the camera sits; eye = the street-level view: how far in front of the
 // middle and how high (at the windshield, over the hood; behind the bike, so the rider and his wheelies are seen)
 const hullOf = ([hx, hz]) => [[-hx * 0.95, hz - 0.1], [hx * 0.95, hz - 0.1], [0, hz], [-hx, 0], [hx, 0], [-hx * 0.95, 0.1 - hz], [hx * 0.95, 0.1 - hz], [0, -hz]];
-const TOP = 67.06;   // metres a second: 150 miles an hour, all of them (and the drone)
+const TOP = 67.06;   // metres a second: 150 miles an hour, all of them (and the drone); the bike and the blue car 200 (their own fastest)
 // a gentle push is still slow; only a full push is full speed
-const speedFor = (gas) => 4 + (TOP - 4) * Math.min(1, gas) ** 2;
+const speedFor = (gas, top = TOP) => 4 + (top - 4) * Math.min(1, gas) ** 2;
 const VEHICLES = [
   { id: 'bus', model: bus, emoji: '🚌', corner: 8, size: 1, voice: 13, accel: 7, wheelbase: 4.6, half: [1.15, 3.5], door: [-1.5, 1.4], top: 3.4, cam: [15, 7.2, 17], eye: [1.9, 2.45], engine: [46, 7.5, 240, 0.1], horn: [311, 392, 'sawtooth', 0.6] },
   { id: 'pickup', model: pickup, emoji: '🛻', face: 'dad', corner: 8, size: 1, voice: 15, accel: 8.5, wheelbase: 3.7, half: [1.06, 3.0], door: [-1.4, 0.4], top: 2.5, cam: [13, 6.2, 16], eye: [0.75, 1.95], engine: [40, 6.5, 220, 0.11], horn: [262, 330, 'sawtooth', 0.6] },
   { id: 'suv', model: suv, emoji: '🚙', corner: 8.5, size: 1, voice: 16, accel: 10, wheelbase: 2.9, half: [1.0, 2.4], door: [-1.35, 0.1], top: 2.2, cam: [11.5, 5.4, 15], eye: [0.2, 1.72], engine: [62, 8, 300, 0.08], horn: [415, 523, 'sawtooth', 0.5] },
-  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', corner: 10, size: 1.4, voice: 40.3, accel: 14, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], eye: [-4.6, 2.3], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
+  { id: 'bike', model: bike, emoji: '🚲', face: 'kid2', fastest: 89.41, corner: 10, size: 1.4, voice: 40.3, accel: 18, wheelbase: 3.6, half: [0.45, 1.3], door: [-1.0, -0.3], top: 2.8, cam: [8.5, 4.4, 14], eye: [-4.6, 2.3], engine: [110, 21, 700, 0.075], horn: [2093, 2637, 'triangle', 0.9] },
   // the wild ones: seen from behind, low over the street, because half the fun is looking at them (the third number: how far behind in Google's photos). over: rolls over parked cars
   { id: 'steel', model: steel, emoji: '🛻', corner: 8, size: 1, voice: 27, accel: 14, wheelbase: 3.7, half: [1.02, 2.85], door: [-1.4, 0.3], top: 2.4, cam: [12.5, 5.8, 15], eye: [-7.4, 2.5, -6.2], engine: [190, 13, 700, 0.03], horn: [330, 415, 'sawtooth', 0.5] },
   { id: 'wedge', model: wedge, emoji: '🏎️', corner: 8.5, size: 1, voice: 34, accel: 15, wheelbase: 3.5, half: [1.0, 2.4], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [92, 8.5, 850, 0.055], horn: [466, 587, 'sawtooth', 0.4] },
   { id: 'red', model: red, emoji: '🏎️', corner: 8.5, size: 1, voice: 34, accel: 15, wheelbase: 3.5, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [104, 9.5, 950, 0.055], horn: [494, 622, 'sawtooth', 0.4] },
-  { id: 'blue', model: blue, emoji: '🏎️', corner: 8.5, size: 1, voice: 38, accel: 16, wheelbase: 3.6, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [74, 7.5, 760, 0.06], horn: [440, 554, 'sawtooth', 0.4] },
+  { id: 'blue', model: blue, emoji: '🏎️', fastest: 89.41, corner: 8.5, size: 1, voice: 38, accel: 20, wheelbase: 3.6, half: [1.0, 2.3], door: [-1.35, 0.1], top: 1.7, cam: [11, 5, 14], eye: [-6.2, 2.1, -5.3], engine: [74, 7.5, 760, 0.06], horn: [440, 554, 'sawtooth', 0.4] },
   { id: 'monster', model: monster, emoji: '🚚', over: true, corner: 8, size: 1, voice: 17, accel: 9, wheelbase: 3.9, half: [1.5, 2.5], door: [-1.9, 0.3], top: 3.8, cam: [14.5, 7.4, 17], eye: [-11, 4.7, -8.2], engine: [33, 6.5, 420, 0.11], horn: [156, 196, 'sawtooth', 0.8] },
 ];
 for (const v of VEHICLES) v.model.scale.setScalar(v.size);
@@ -2302,6 +2302,14 @@ function resetGround() {
 function drive(dt) {   // at full speed in small steps, so it can't jump through a wall
   const n = Math.max(1, Math.ceil((Math.abs(state.speed) * dt) / 0.8));
   for (let i = 0; i < n; i++) driveStep(dt / n);
+  // past the end of the streets there is nothing: he is back on the last street, turned round
+  if (Math.abs(state.speed) > 3 && mode === 'bus') {
+    const q = onStreet(state.x, state.z);
+    if (q && q.d > 55) {
+      const len = q.p.len, end = q.s > len / 2, s = clamp(end ? len - 8 : 8, 0, len), a = stretch(q.p, s, s)[0], b = stretch(q.p, clamp(s + (end ? -6 : 6), 0, len), clamp(s + (end ? -6 : 6), 0, len))[0];
+      state.x = a[0]; state.z = a[1]; state.heading = Math.atan2(b[0] - a[0], b[1] - a[1]); state.speed = Math.min(8, Math.abs(state.speed)); state.steer = 0; camReady = false; wayAt = -1;
+    }
+  }
 }
 function driveStep(dt) {
   readInput();
@@ -2313,14 +2321,14 @@ function driveStep(dt) {
   state.steer += (input.steer - state.steer) * Math.min(1, dt * 6);
   const fast = Math.max(0, state.speed - 16) * 0.6;   // the faster the bike goes, the harder it slows down when he lets go
   if (input.gas) {
-    let top = speedFor(input.gas);
+    let top = speedFor(input.gas, vehicle.fastest);
     const bend = vehicle.corner ? clamp((Math.abs(state.steer) - 0.15) / 0.6, 0, 1) : 0;   // they slow down by themselves for a turn, so they make it round the corner
     top = Math.min(top, top + (vehicle.corner - top) * bend || top);
     if (state.speed < top) state.speed = Math.min(top, state.speed + vehicle.accel * dt * (state.speed < 0 ? 2.5 : 1));
     else state.speed = Math.max(top, state.speed - (4 + fast + bend * 16) * dt);
   } else if (input.brake) state.speed -= (state.speed > 0.05 ? 8 + fast : 2.2) * dt;
   else if (wheelie < 0.1) state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), (4.5 + fast) * dt);   // on its back wheel it keeps rolling
-  state.speed = Math.max(-REVERSE, Math.min(TOP, state.speed));
+  state.speed = Math.max(-REVERSE, Math.min(vehicle.fastest || TOP, state.speed));
   const lock = 0.52 / (1 + Math.abs(state.speed) * 0.09);
   const heading = state.heading - (state.speed / vehicle.wheelbase) * Math.tan(state.steer * lock) * dt;
   const x = state.x + Math.sin(heading) * state.speed * dt;
@@ -3800,7 +3808,7 @@ function dirtBike(ctx, out) {
   const band = filter('bandpass', 2100, 0.7), breath = gain(0.15), breathing = gain(0.25), hissLevel = gain(0);
   hiss.connect(band); band.connect(breath); bang.connect(breathing); breathing.connect(breath.gain); breath.connect(hissLevel); hissLevel.connect(out);
   bang.start(); half.start(); hiss.start();
-  const GEARS = [7, 13, 20, 29, 41, 54, 68];
+  const GEARS = [7, 14, 23, 35, 50, 69, 91];
   let gear = 0, rev = 0, cut = 0;
   const to = (param, v, t, k) => param.setTargetAtTime(v, t, k);
   return {
