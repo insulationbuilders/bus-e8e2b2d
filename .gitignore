@@ -3,3 +3,6 @@ tryout/data/footprints.json
 tryout/data/streets.json
 .DS_Store
 private/
+tryout/data/water.json
+tryout/data/lots.json
+tryout/data/laser/
