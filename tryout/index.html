@@ -3577,7 +3577,9 @@ function photoFrame(dt) {
       photo.mix = photo.old === best ? 1 : 0;
       showCredit(best);
     }
-    const lost = !photo.cur?.art || Math.hypot(photo.cur.x - cx, photo.cur.z - cz) > 45;
+    // a picture from too far off, or from the next street over (some streets were never photographed): not what he would see here
+    const aside = photo.cur ? Math.abs((photo.cur.x - state.x) * Math.cos(state.heading) - (photo.cur.z - state.z) * Math.sin(state.heading)) : 0;
+    const lost = !photo.cur?.art || Math.hypot(photo.cur.x - cx, photo.cur.z - cz) > 45 || aside > 16;
     photo.lost = lost ? photo.lost + 1 : 0;
     if (!lost && !photo.ready) photo.ready = true;
     else if (photo.lost > 20 && photo.ready) photo.ready = false;   // no pictures here (or no internet): the drawn city till there are
