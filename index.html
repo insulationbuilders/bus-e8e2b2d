@@ -103,6 +103,22 @@
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; }
   #look { left: calc(18px + env(safe-area-inset-left)); top: calc(118px + env(safe-area-inset-top)); width: 46px; height: 46px;
     background: rgba(255, 255, 255, .9); font-size: 22px; border-width: 0; display: none; }
+  #jump { position: fixed; left: calc(13px + env(safe-area-inset-left)); top: calc(173px + env(safe-area-inset-top)); width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box;
+    border: 4px solid #5e5ce6; background: #fff; font-size: 34px; box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; cursor: pointer; }
+  #jump.on { background: #ffd60a; }
+  #places.jump { box-shadow: 0 0 0 7px #5e5ce6, 0 10px 34px rgba(0,0,0,.32); }
+  #places.jump .spot.on { border-color: transparent; background: #e9edf2; }
+  #atlas.jump #atlasGo { background: #fff; border-color: #5e5ce6; font-size: 50px; }
+  #atlas.jump #atlasGo svg, #atlasGo span { display: none; }
+  #atlas.jump #atlasGo span { display: block; pointer-events: none; }
+  /* the jump itself: the screen closes in color with the place's picture on it, and opens again over there */
+  #zap { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #dcebff; clip-path: circle(0 at 50% 50%); visibility: hidden; transition: clip-path .32s ease-in, visibility 0s .32s; }
+  #zap.on { clip-path: circle(75% at 50% 50%); visibility: visible; transition: clip-path .32s ease-out; }
+  #zap .swirl { grid-area: 1 / 1; font-size: 250px; line-height: 1; opacity: .85; animation: swirl 1.1s linear infinite; }
+  #zap .pic { grid-area: 1 / 1; z-index: 1; width: 132px; height: 132px; border-radius: 50%; background: #fff; border: 6px solid #fff; box-sizing: border-box; display: grid; place-items: center; font-size: 72px; overflow: hidden; }
+  #zap .pic img { width: 100%; height: 100%; object-fit: cover; }
+  #zap .pic.sign { width: auto; height: auto; border-radius: 18px; border-width: 4px; background: #0b6b3a; color: #fff; padding: 12px 20px; font-weight: 900; font-size: clamp(24px, 7vw, 38px); }
+  @keyframes swirl { to { transform: rotate(-360deg); } }
   #look.wait { animation: wait 1s ease-in-out infinite; }
   @keyframes wait { 50% { opacity: .35; } }
   #riders { position: fixed; top: calc(64px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); display: none;
@@ -141,7 +157,7 @@
   <div class="round" id="atlasClose"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></div>
   <div class="round" id="atlasIn"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></div>
   <div class="round" id="atlasOut"><svg viewBox="0 0 24 24" stroke="#17181a" stroke-width="3.4" stroke-linecap="round"><path d="M4 12h16"/></svg></div>
-  <div id="atlasPick"><div id="atlasSign"></div><div id="atlasGo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg></div></div>
+  <div id="atlasPick"><div id="atlasSign"></div><div id="atlasGo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/></svg><span>🌀</span></div></div>
 </div>
 <div id="stars">⭐ <span>0</span></div>
 <div id="party"></div>
@@ -155,6 +171,8 @@
 <div id="garage"></div>
 <div id="mute">🔊</div>
 <div id="look"></div>
+<div id="jump">🌀</div>
+<div id="zap"><div class="swirl">🌀</div><div class="pic"></div></div>
 <div id="speed">0</div>
 <script src="key.js"></script>
 <script type="importmap">{ "imports": {
@@ -2147,8 +2165,8 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick, #goal, #places, #atlas');
-  if (!(button && button.matches('#goal, #places'))) document.getElementById('places').classList.remove('on');
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick, #goal, #places, #atlas, #jump, #zap');
+  if (!(button && button.matches('#goal, #places, #jump'))) closePlaces();
   if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
   if (stick.id !== null || button || touchSign(e)) return;
   stick.id = e.pointerId;
@@ -2234,7 +2252,7 @@ function drive(dt) {   // at full speed in small steps, so it can't jump through
 }
 function driveStep(dt) {
   readInput();
-  if (boarding || mode !== 'bus') {
+  if (boarding || jumping.busy || mode !== 'bus') {
     // at a stop the bus brakes by itself and waits until the children are on or off; it also waits while the drone flies
     input.gas = 0; input.brake = 0; input.steer = 0;
     state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), Math.max(15, Math.abs(state.speed) * 5) * dt);   // fast: harder, so it stops near the stop
@@ -2529,14 +2547,73 @@ function chooseGoal(i) {
 goalPic.addEventListener('pointerdown', (e) => {
   e.preventDefault(); startSound();
   if (boarding) return;   // not while children get on or off
-  showPlaces();
-  placesEl.classList.toggle('on');
+  const open = placesEl.classList.contains('on') && !jumping.pick;
+  closePlaces();
+  if (!open) { showPlaces(); placesEl.classList.add('on'); }
 });
 placesEl.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const spot = e.target.closest('.spot');
-  if (spot) { if (spot.matches('.map')) openAtlas(true); else chooseGoal(+spot.dataset.i); placesEl.classList.remove('on'); }
+  if (spot) { const jump = jumping.pick; closePlaces(); if (spot.matches('.map')) openAtlas(true, jump); else if (jump) jumpToPlace(+spot.dataset.i); else chooseGoal(+spot.dataset.i); }
 });
+
+// ---------- the jump: the 🌀 button, a tap on a place (or a street on the map), and he is there ----------
+// He lands on the street a little before the place, looking at it, and it is the next stop: the last bit he drives, and gets his star.
+const jumping = { pick: false, busy: false };   // pick: the pictures are open to jump, not to choose the next stop
+const jumpEl = document.getElementById('jump'), zapEl = document.getElementById('zap');
+function closePlaces() { placesEl.classList.remove('on', 'jump'); jumpEl.classList.remove('on'); jumping.pick = false; }
+jumpEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); startSound();
+  if (boarding || jumping.busy) return;   // not while children get on or off
+  const open = jumping.pick;
+  closePlaces(); garageEl.classList.remove('on');
+  if (open) return;
+  jumping.pick = true;
+  showPlaces();
+  placesEl.classList.add('on', 'jump'); jumpEl.classList.add('on');
+});
+function jumpToPlace(i) {
+  const g = GOALS[i];
+  if (!g || boarding || jumping.busy || riders.includes(g)) return false;
+  const on = onStreet(...g.at), right = [g.curb[0] - g.at[0], g.curb[1] - g.at[1]];
+  // from which side: the one with room, and with the place on his right if both have
+  const sides = [1, -1].map((way) => ({ way, room: Math.min(28, way > 0 ? on.s : on.p.len - on.s) + (-on.dir[1] * way * right[0] + on.dir[0] * way * right[1] > 0 ? 6 : 0) })).sort((a, b) => b.room - a.room);
+  const way = sides[0].way, line = stretch(on.p, clamp(on.s - way * 28, 0, on.p.len), on.s), a = line[0], b = line.find((q) => Math.hypot(q[0] - a[0], q[1] - a[1]) > 1) || [a[0] + on.dir[0] * way, a[1] + on.dir[1] * way];
+  return jumpTo(a, Math.atan2(b[0] - a[0], b[1] - a[1]), pictureOf(g), '', () => chooseGoal(i));
+}
+function jumpToStreet(name) {
+  const q = spotOn(name);
+  if (!q || boarding || jumping.busy) return false;
+  const on = onStreet(...q, pieces.filter((p) => p.name === name));
+  return jumpTo(q, Math.atan2(on.dir[0], on.dir[1]), streetName(name), 'sign', () => tellStreet(name));
+}
+function jumpTo(at, heading, picture, cls, then) {
+  jumping.busy = true;
+  const pic = zapEl.querySelector('.pic');
+  pic.className = `pic ${cls}`; pic.innerHTML = picture;
+  zapEl.classList.add('on');
+  tone(300, 0, 0.5, 'sine', 0.12); tone(600, 0.12, 0.5, 'sine', 0.12); tone(1200, 0.24, 0.6, 'sine', 0.1);
+  setTimeout(() => {   // the screen is covered: over there
+    if (mode !== 'bus') { mode = 'bus'; droneModel.visible = droneShadow.visible = false; drone.speed = 0; showFly(); }
+    Object.assign(state, { x: at[0], z: at[1], heading, speed: 0, steer: 0 });
+    Object.assign(held, { x: at[0], z: at[1], t: 0 });
+    wedged = 0; wheelieUntil = -9; slide.x = slide.z = 0; eyeHeading = heading;
+    if (blocked(at[0], at[1], heading, false)) unstick();
+    camReady = false; cityAt = -1; wayAt = -1; pace.hold = 5; photo.ready = false;
+    if (groundReady) resetGround();
+    then();
+    // open again as soon as the street is there to see, or after three seconds
+    const t0 = performance.now(), look = () => {
+      const real = wantReal && photo.session && !inAir();
+      const there = real ? photo.ready : ![...blocks.values()].some((b) => b.built < 2 && Math.hypot(b.cx - state.x, b.cz - state.z) < 230);
+      const t = performance.now() - t0;
+      if ((t < 700 || !there) && t < 3000) { setTimeout(look, 80); return; }
+      zapEl.classList.remove('on'); jumping.busy = false;
+    };
+    look();
+  }, 360);
+  return true;
+}
 // where a child gets in: the vehicle's right side
 const doorAt = () => { const s = Math.sin(state.heading), c = Math.cos(state.heading), [lx, lz] = vehicle.door; return [state.x + slide.x + lx * c + lz * s, state.z + slide.z - lx * s + lz * c]; };
 const ease = (t) => t * t * (3 - 2 * t);
@@ -2786,7 +2863,7 @@ function lightUp(name) {
 }
 const tellStreet = (name) => { lightUp(name); showBig(name); };
 // go to a street: the nearest spot of it becomes the next stop
-function goStreet(name) {
+function spotOn(name) {   // the nearest spot on that street, a little into it
   const me = who();
   let best = null;
   for (const p of pieces) if (p.name === name && !p.cut) for (let i = 1; i < p.pts.length; i++) {
@@ -2796,10 +2873,14 @@ function goStreet(name) {
     const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = Math.hypot(q[0] - me.x, q[1] - me.z);
     if (!best || d < best.d) best = { d, q };
   }
-  if (!best || boarding) return false;
+  return best && best.q;
+}
+function goStreet(name) {
+  const q = spotOn(name);
+  if (!q || boarding) return false;
   tellStreet(name);
   if (name === here) return true;   // he is on it already
-  streetGoal = { kind: 'street', name, at: best.q };
+  streetGoal = { kind: 'street', name, at: q };
   showGoal();
   goalWait = clock + 0.8;
   wayAt = -1;
@@ -2958,8 +3039,10 @@ function drawAtlas() {
   c.beginPath(); c.moveTo(0, -22); c.lineTo(15, 16); c.lineTo(0, 8); c.lineTo(-15, 16); c.closePath(); c.stroke(); c.fill();
   c.restore();
 }
-function openAtlas(on) {
+function openAtlas(on, jump = false) {
   atlas.open = on;
+  atlas.jump = jump;   // opened to jump: the button beside the name takes him there at once
+  atlasEl.classList.toggle('jump', jump);
   atlasEl.classList.toggle('on', on);
   atlas.touches.clear();
   if (!on) return;
@@ -3012,8 +3095,8 @@ function tapAtlas(px, py) {
   tap('atlasClose', () => openAtlas(false));
   tap('atlasIn', () => zoomAtlas(1.5));
   tap('atlasOut', () => zoomAtlas(1 / 1.5));
-  tap('atlasGo', () => { const s = atlas.sel; openAtlas(false); if (s?.name) goStreet(s.name); else if (s?.goal) chooseGoal(GOALS.indexOf(s.goal)); });
-  addEventListener('resize', () => { if (atlas.open) openAtlas(true); });
+  tap('atlasGo', () => { const s = atlas.sel, jump = atlas.jump; openAtlas(false); if (jump) { if (s?.name) jumpToStreet(s.name); else if (s?.goal) jumpToPlace(GOALS.indexOf(s.goal)); } else if (s?.name) goStreet(s.name); else if (s?.goal) chooseGoal(GOALS.indexOf(s.goal)); });
+  addEventListener('resize', () => { if (atlas.open) openAtlas(true, atlas.jump); });
 }
 
 // ---------- the family's faces ----------
@@ -3821,7 +3904,7 @@ function frame(now) {
   brakeGlow.opacity = braking ? 0.75 : 0;
   const mph = Math.round(Math.abs(mode === 'bus' ? state.speed : drone.speed) * 2.237);
   if (mph !== frame.mph) { frame.mph = mph; speedEl.textContent = mph; }
-  cityFrame(TOUCH ? 4 : 5);
+  cityFrame(jumping.busy ? 24 : TOUCH ? 4 : 5);   // behind the cover of a jump there is time to build
   if (world.visible) waterMat.normalMap.offset.set(clock * 0.012, clock * 0.02);
   // on a phone the shadows are drawn anew on every other frame: nobody sees the difference, and it is half the work
   if (++frame.count % 2 || !TOUCH) renderer.shadowMap.needsUpdate = true;
@@ -3863,7 +3946,7 @@ window.__game = {
   // draw frames by hand (a tab that isn't on screen gets none of its own)
   tick: (n = 1) => { for (let i = 0; i < n; i++) { clock += 1 / 60; goalFrame(); wayFrame(); namesFrame(); follow(1 / 60); lookFrame(1 / 60); cityFrame(1000); renderer.shadowMap.needsUpdate = true; draw(performance.now()); } },
   names: () => ({ here, known: [...known], all: namesAll.size, goal: theGoal().name || theGoal().id || theGoal().emoji, signs: cornerSigns.filter((s) => s.visible).map((s) => s.userData.name), lit: litMesh.visible, atlas: atlas.open, sel: atlas.sel?.name || atlas.sel?.goal?.id }), goStreet, tellStreet, openAtlas, atlas, cornerSigns,
-  choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
+  jump: jumpToPlace, jumpStreet: jumpToStreet, jumping, choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
   pace, sharp, cityFrame, keepSmooth, blocks: () => ({ all: blocks.size, near: [...blocks.values()].filter((b) => b.built > 1).length, waiting: cityWant.length, cars: carMeshes.map((p) => p.map((m) => m.count)) }), map, boats, LIMIT, insideWater, onStreet, info: () => ({ ...renderer.info.render }),
   seat: () => seat, wheelie: popWheelie, wheelieNow: () => wheelie,
