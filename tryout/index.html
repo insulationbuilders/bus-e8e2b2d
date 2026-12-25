@@ -70,7 +70,7 @@
   @keyframes pop { 40% { transform: scale(1.5); } }
   #stars { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: calc(18px + env(safe-area-inset-left));
     background: rgba(255, 255, 255, .9); border-radius: 18px; padding: 6px 14px; font-weight: 700; font-size: 22px; color: #1c1c1e; }
-  #horn, #mute, #fly, #car, #look, #trick { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
+  #horn, #mute, #fly, #car, #look, #trick, #power { position: fixed; border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; border: 4px solid #fff;
     box-shadow: 0 5px 14px rgba(0, 0, 0, .3); touch-action: none; }
   #horn { right: calc(16px + env(safe-area-inset-right)); bottom: calc(44px + env(safe-area-inset-bottom)); width: 78px; height: 78px;
     background: #ff9f0a; font-size: 38px; }
@@ -87,6 +87,11 @@
     background: #af52de; font-size: 30px; display: none; overflow: hidden; }
   #trick img { width: 52px; height: 52px; object-fit: contain; pointer-events: none; }
   #trick.on { animation: honk .45s ease-out; }
+  #power { right: calc(98px + env(safe-area-inset-right)); bottom: calc(138px + env(safe-area-inset-bottom)); width: 62px; height: 62px; display: none; align-content: center;
+    font-size: 25px; line-height: 27px; color: #fff; }
+  @media (max-width: 500px) { #power { right: calc(24px + env(safe-area-inset-right)); bottom: calc(366px + env(safe-area-inset-bottom)); } }   /* a phone held upright: on top of the others, clear of the stick */
+  #power b { font-size: 12px; line-height: 13px; pointer-events: none; }
+  #power.on { animation: honk .45s ease-out; }
   @media (max-height: 430px) { #trick { right: calc(98px + env(safe-area-inset-right)); bottom: calc(214px + env(safe-area-inset-bottom)); } }   /* a phone on its side: beside the vehicle, not over the speed */
   #garage { position: fixed; left: 50%; bottom: calc(366px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: none; grid-template-columns: repeat(3, 74px); gap: 10px;
     padding: 10px; border-radius: 28px; background: rgba(255, 255, 255, .9); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); touch-action: none; }
@@ -128,7 +133,7 @@
   @media (max-height: 480px) { #enter { left: calc(50% - 160px); bottom: 70px; } }
   #room { position: fixed; inset: 0; z-index: 7; display: none; touch-action: none; }
   body.inside #room { display: block; }
-  body.inside :is(#goal, #stars, #horn, #mute, #fly, #car, #trick, #look, #jump, #speed, #riders, #prizes, #stick, #photoCredit, #enter, #bigname) { display: none !important; }
+  body.inside :is(#goal, #stars, #horn, #mute, #fly, #car, #trick, #power, #look, #jump, #speed, #riders, #prizes, #stick, #photoCredit, #enter, #bigname) { display: none !important; }
   #party, #prize { z-index: 9; }
   /* going around the mall and the park */
   #landOut, #landRide { position: fixed; display: none; place-items: center; border-radius: 50%; box-sizing: border-box; border: 5px solid #fff; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.3); touch-action: none; }
@@ -136,7 +141,7 @@
   #landRide { right: calc(18px + env(safe-area-inset-right)); bottom: calc(60px + env(safe-area-inset-bottom)); width: 84px; height: 84px; font-size: 44px; background: #0a84ff; }
   #landRide.on { background: #34c759; border-color: #ffd60a; }
   body.land:not(.inside) :is(#landOut, #landRide.has) { display: grid; }
-  body.land :is(#goal, #horn, #fly, #car, #trick, #look, #jump, #speed, #riders, #photoCredit, #bigname) { display: none !important; }
+  body.land :is(#goal, #horn, #fly, #car, #trick, #power, #look, #jump, #speed, #riders, #photoCredit, #bigname) { display: none !important; }
   #enter.plain .door { display: none; } #enter.plain { border-color: #34c759; }
   #roomCash { position: absolute; left: calc(18px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); background: rgba(255,255,255,.95); border-radius: 24px; padding: 8px 18px; font-size: 30px; font-weight: 800; color: #1f8a3d; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
   #roomCash.got, #roomCash.spent, #prizes.got { animation: pop .5s ease-out; }
@@ -200,6 +205,7 @@
 <div id="fly"></div>
 <div id="car"></div>
 <div id="trick"></div>
+<div id="power"></div>
 <div id="garage"></div>
 <div id="mute">🔊</div>
 <div id="look"></div>
@@ -213,7 +219,7 @@
 <script>
 // A phone keeps an old copy of the page for a while. So the page asks which version is out (version.txt), when it opens and
 // when he comes back to it, and if it is an old copy it opens the new one. Raise BUILD and version.txt together with every publish.
-const BUILD = 15;
+const BUILD = 16;
 async function newest() {
   try {
     const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }), v = r.ok ? parseInt(await r.text(), 10) : 0;
@@ -1771,53 +1777,197 @@ const suv = new THREE.Group();
   p.done();
 }
 
-// the e-bike: fat tires, a long seat, a rider with a helmet
+// the dirt bike: open wheels with spokes and knobs, a gold fork, discs, a chain, a spring; and a rider in full gear whose arms hold
+// the handlebar while it turns, and who leans down over it the faster he goes (poseRider)
 const bike = new THREE.Group();
+const bikeTint = lacquer(0x0a5fd6, 0, 0.32);   // its plastics: in the color of the mode it is in (setPower)
+let poseRider;
 {
   const p = partsFor(bike);
-  const frame = lacquer(0x15161a, 0.3), grey = M.rim, seat = matte(0x5a3a22, 0.55), shirt = matte(0x0a6fe0, 0.75), jeans = matte(0x25365c, 0.9), skinTone = matte(0xc98d63, 0.6), shoe = matte(0xf2f2f0, 0.5);
-  const R = 0.36;
-  p.wheel(R, 0.13, 0, -0.62, { spokes: 12, fork: 0.045, side: 0, size: 0.72 });
-  // the front end turns as one: wheel, fork, handlebar, light
+  const black = lacquer(0x101114, 0.1, 0.4), alloy = matte(0x8d9299, 0.34, 0.95), steel = matte(0xc9ccd1, 0.2, 1), gold = matte(0xc8963c, 0.26, 1), dull = matte(0x24262a, 0.55, 0.5), white = lacquer(0xf1f2f0, 0, 0.4),
+    seat = matte(0x1b1c1f, 0.92), spring = lacquer(0xe0b21a, 0.1), red = lacquer(0xd8201a), knob = matte(0x18181a, 0.96);
+  const R = 0.36, AXLE = 0.62, NECK = 0.42;
+  // a flat piece cut along its outline (points: how far forward, how high), as wide as w, with soft edges
+  const cut = (pts, w, mat, x = 0, parent = bike, soft = 0.008) => {
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))), { depth: w - soft * 2, bevelThickness: soft, bevelSize: soft, bevelSegments: 2, curveSegments: 6 });
+    g.translate(0, 0, -(w / 2 - soft)); g.rotateY(-Math.PI / 2);
+    return p.put(g, mat, x, 0, 0, 0, 0, 0, parent);
+  };
+  // a mudguard: a strip bent round the wheel
+  const guard = (cz, cy, r, a0, a1, w, mat, parent) => {
+    const out = [], back = [];
+    for (let i = 0; i <= 26; i++) { const a = a0 + ((a1 - a0) * i) / 26; out.push([cz + Math.cos(a) * r, cy + Math.sin(a) * r]); back.unshift([cz + Math.cos(a) * (r - 0.014), cy + Math.sin(a) * (r - 0.014)]); }
+    cut([...out, ...back], w, mat, 0, parent, 0.004);
+  };
+  const wheel = (z, w, parent, disc, sprocket) => {
+    const holder = new THREE.Group(), wh = new THREE.Group();
+    holder.position.set(0, R, z); parent.add(holder); holder.add(wh);
+    const lay = MOVE(0, 0, 0, 0, 0, -Math.PI / 2), h = w / 2, lathe = (pts, n = 40) => ({ geo: new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n), m: lay });
+    const tire = [lathe([[0.268, -h * 0.55], [0.3, -h * 0.95], [0.325, -h], [0.34, -h * 0.75], [0.345, 0], [0.34, h * 0.75], [0.325, h], [0.3, h * 0.95], [0.268, h * 0.55]])];
+    const knobs = [];
+    for (let i = 0; i < 34; i++) for (const row of i % 2 ? [-0.72, 0.72] : [-0.26, 0.26]) {
+      const a = (i / 34) * Math.PI * 2;
+      knobs.push({ geo: roundBox(w * 0.24, 0.026, 0.036, 0.004, 1), m: MOVE(0, 0, 0, a, 0, 0).multiply(MOVE(row * h, 0.347 - Math.abs(row) * 0.007, 0, 0, 0, -row * 0.5)) });
+    }
+    const metal = [lathe([[0.27, -h * 0.5], [0.255, -h * 0.5], [0.24, -h * 0.3], [0.24, h * 0.3], [0.255, h * 0.5], [0.27, h * 0.5]]), lathe([[0, -0.06], [0.034, -0.06], [0.034, -0.045], [0.024, -0.04], [0.024, 0.04], [0.034, 0.045], [0.034, 0.06], [0, 0.06]], 18)], wire = [];
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2, s = i % 2 ? 1 : -1, b = a + (i % 4 < 2 ? 0.32 : -0.32);
+      const A = new THREE.Vector3(s * 0.05, Math.cos(a) * 0.032, Math.sin(a) * 0.032), B = new THREE.Vector3(0, Math.cos(b) * 0.245, Math.sin(b) * 0.245), d = B.clone().sub(A);
+      wire.push({ geo: new THREE.CylinderGeometry(0.0026, 0.0026, d.length(), 4), m: new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)) });
+    }
+    // the brake disc, with its holes shown by the arms between two rings
+    const ring = (x, r0, r1) => metal.push(lathe([[r0, x - 0.002], [r1, x - 0.002], [r1, x + 0.002], [r0, x + 0.002], [r0, x - 0.002]], 30));
+    ring(disc, 0.094, 0.128);
+    for (let i = 0; i < 6; i++) metal.push({ geo: roundBox(0.004, 0.075, 0.013, 0.001, 1), m: MOVE(0, 0, 0, (i / 6) * Math.PI * 2, 0, 0).multiply(MOVE(disc, 0.065, 0)) });
+    if (sprocket) { ring(sprocket, 0.07, 0.1); for (let i = 0; i < 24; i++) metal.push({ geo: roundBox(0.005, 0.014, 0.012, 0.001, 1), m: MOVE(0, 0, 0, (i / 24) * Math.PI * 2, 0, 0).multiply(MOVE(sprocket, 0.104, 0)) }); for (let i = 0; i < 5; i++) metal.push({ geo: roundBox(0.004, 0.06, 0.012, 0.001, 1), m: MOVE(0, 0, 0, (i / 5) * Math.PI * 2, 0, 0).multiply(MOVE(sprocket, 0.05, 0)) }); }
+    for (const [list, mat] of [[tire, M.rubber], [knobs, knob], [metal, alloy], [wire, steel]]) wh.add(new THREE.Mesh(joined(list), mat));
+    wh.userData.r = R;
+    bike.userData.spin.push(wh);
+  };
+  wheel(-AXLE, 0.135, bike, -0.075, 0.082);
+  // ---- the front turns as one
   const front = new THREE.Group();
-  front.position.set(0, 0, 0.5);
+  front.position.set(0, 0, NECK);
   bike.add(front);
   bike.userData.turn.push(front);
-  p.wheel(R, 0.13, 0, 0.12, { spokes: 12, fork: 0.045, side: 0, size: 0.72, parent: front });
+  const at = AXLE - NECK, forkAt = (y) => at + ((y - R) / (1.03 - R)) * (-0.075 - at);   // the fork's slope
+  wheel(at, 0.115, front, -0.068);
   for (const sx of [-1, 1]) {
-    p.rod([sx * 0.1, R, 0.12], [sx * 0.1, 0.68, 0.02], 0.05, M.chrome, front); p.rod([sx * 0.1, 0.62, 0.04], [sx * 0.1, 0.94, -0.06], 0.065, frame, front);
-    p.rod([sx * 0.18, 1.12, -0.12], [sx * 0.33, 1.1, -0.16], 0.045, M.rubber, front);
+    const x = sx * 0.098, bar = (y0, y1, t, mat, dx = 0) => p.rod([x + dx, y0, forkAt(y0)], [x + dx, y1, forkAt(y1)], t, mat, front);
+    bar(R - 0.03, 0.42, 0.058, alloy); bar(0.4, 0.68, 0.036, steel); bar(0.64, 1.03, 0.054, gold); bar(0.63, 0.66, 0.062, dull);
+    cut([[at + 0.045, R - 0.02], [forkAt(0.62) + 0.045, 0.62], [forkAt(0.64) + 0.01, 0.64], [at + 0.015, R + 0.02]], 0.012, black, x + sx * 0.032, front);   // the plastic in front of the bright tube
+    for (const y of [0.84, 0.99]) p.box(0.07, 0.036, 0.075, dull, x, y, forkAt(y), 0.012, front);
+    // grip, hand guard, lever
+    p.rod([sx * 0.11, 1.085, -0.09], [sx * 0.21, 1.13, -0.115], 0.024, alloy, front); p.rod([sx * 0.2, 1.128, -0.113], [sx * 0.37, 1.132, -0.17], 0.024, alloy, front);
+    p.rod([sx * 0.245, 1.13, -0.128], [sx * 0.375, 1.133, -0.172], 0.036, M.rubber, front);
+    p.rod([sx * 0.225, 1.125, -0.09], [sx * 0.35, 1.115, -0.1], 0.01, steel, front);
+    p.box(0.17, 0.075, 0.018, bikeTint, sx * 0.3, 1.13, -0.07, 0.008, front).rotation.y = sx * 0.32; p.rod([sx * 0.2, 1.128, -0.113], [sx * 0.235, 1.13, -0.055], 0.018, dull, front); p.rod([sx * 0.372, 1.132, -0.17], [sx * 0.372, 1.13, -0.095], 0.018, dull, front);
+    p.rod([sx * 0.05, 1.0, forkAt(1)], [sx * 0.05, 1.085, -0.088], 0.03, dull, front);
   }
-  p.rod([-0.1, 0.92, -0.055], [0.1, 0.92, -0.055], 0.06, frame, front);
-  p.rod([0, 0.9, -0.06], [0, 1.1, -0.1], 0.06, frame, front);
-  p.rod([-0.2, 1.12, -0.115], [0.2, 1.12, -0.115], 0.035, M.trim, front);
-  p.put(new THREE.CylinderGeometry(0.085, 0.07, 0.09, 20), M.trim, 0, 0.94, 0.03, Math.PI / 2, 0, 0, front);
-  p.put(new THREE.CylinderGeometry(0.068, 0.068, 0.095, 20), lampMat, 0, 0.94, 0.036, Math.PI / 2, 0, 0, front);
-  glowAt(front, headGlow, 0.6, 0, 0.94, 0.14);
-  const fender = (z, parent, a0, a1) => p.put(new THREE.TorusGeometry(R + 0.05, 0.045, 6, 16, a1 - a0), frame, 0, R, z, 0, -Math.PI / 2, 0, parent).geometry.rotateZ(a0);
-  fender(0.12, front, 0.9, 2.3);
-  fender(-0.62, bike, 0.9, 2.5);
-  const crank = [0, 0.38, 0], head = [0, 0.9, 0.42], saddle = [0, 0.84, -0.28];
-  p.rod(crank, head, 0.09, frame); p.rod(saddle, head, 0.07, frame); p.rod(crank, saddle, 0.07, frame);
-  for (const sx of [-1, 1]) { p.rod([sx * 0.09, 0.38, 0], [sx * 0.09, R, -0.62], 0.04, frame); p.rod([sx * 0.09, 0.82, -0.3], [sx * 0.09, R, -0.62], 0.04, frame); }
-  p.put(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 20), grey, -0.1, 0.38, 0, 0, 0, Math.PI / 2);
-  p.box(0.13, 0.25, 0.36, matte(0x23262b, 0.4), 0, 0.62, 0.12, 0.035);                      // the battery
-  p.box(0.22, 0.1, 0.66, seat, 0, 0.9, -0.42, 0.045);                                       // the long seat
-  p.box(0.12, 0.06, 0.05, brakeMat, 0, 0.82, -0.9, 0.02);
-  glowAt(bike, brakeGlow, 0.8, 0, 0.82, -0.98);
-  for (const sx of [-1, 1]) {                                                               // the rider
-    p.rod([sx * 0.1, 0.99, -0.28], [sx * 0.15, 0.68, 0.08], 0.16, jeans, bike, true);
-    p.rod([sx * 0.15, 0.66, 0.07], [sx * 0.14, 0.38, -0.02], 0.12, jeans, bike, true);
-    p.box(0.1, 0.08, 0.26, shoe, sx * 0.14, 0.31, 0.03, 0.035);
-    p.rod([sx * 0.19, 1.4, -0.1], [sx * 0.29, 1.2, 0.1], 0.12, shirt, bike, true);
-    p.rod([sx * 0.29, 1.19, 0.1], [sx * 0.27, 1.14, 0.34], 0.08, skinTone, bike, true);
-    p.put(new THREE.SphereGeometry(0.05, 12, 8), M.trim, sx * 0.27, 1.14, 0.36);
+  p.box(0.2, 0.034, 0.07, dull, 0, 0.84, forkAt(0.84), 0.01, front); p.box(0.2, 0.034, 0.07, dull, 0, 0.99, forkAt(0.99), 0.01, front);
+  p.rod([-0.11, 1.085, -0.09], [0.11, 1.085, -0.09], 0.024, alloy, front); p.rod([-0.19, 1.13, -0.112], [0.19, 1.13, -0.112], 0.014, alloy, front);
+  p.box(0.17, 0.05, 0.05, bikeTint, 0, 1.13, -0.112, 0.02, front);                             // the pad on the crossbar
+  p.box(0.1, 0.055, 0.02, M.glass, 0, 1.07, -0.05, 0.008, front).rotation.x = -0.9;            // its screen
+  p.rod([-0.13, R, at], [0.13, R, at], 0.022, steel, front);
+  p.box(0.03, 0.085, 0.05, dull, -0.09, R + 0.1, at - 0.075, 0.01, front);                     // the caliper on the disc
+  guard(at - 0.07, 0.4, 0.45, 0.42, 1.95, 0.135, bikeTint, front);
+  // the plate with the headlight
+  cut([[0.075, 0.76], [0.105, 0.9], [0.035, 1.08], [0.01, 1.08], [0.05, 0.9], [0.04, 0.77]], 0.19, bikeTint, 0, front, 0.012);
+  p.put(new THREE.CylinderGeometry(0.066, 0.06, 0.05, 24), M.trim, 0, 0.895, 0.095, Math.PI / 2, 0, 0, front);
+  p.put(new THREE.CylinderGeometry(0.054, 0.054, 0.052, 24), lampMat, 0, 0.895, 0.099, Math.PI / 2, 0, 0, front);
+  glowAt(front, headGlow, 0.6, 0, 0.895, 0.17);
+  // ---- the frame, the battery and the motor
+  p.put(new THREE.CylinderGeometry(0.036, 0.036, 0.19, 16), alloy, 0, 0.91, 0.375, -0.35);
+  for (const sx of [-1, 1]) {
+    p.rod([sx * 0.025, 0.93, 0.36], [sx * 0.092, 0.8, 0.08], 0.044, alloy); p.rod([sx * 0.092, 0.8, 0.09], [sx * 0.088, 0.4, -0.13], 0.046, alloy);
+    p.rod([sx * 0.02, 0.86, 0.38], [sx * 0.075, 0.4, 0.21], 0.036, alloy); p.rod([sx * 0.075, 0.405, 0.215], [sx * 0.08, 0.31, 0.05], 0.034, alloy); p.rod([sx * 0.08, 0.31, 0.06], [sx * 0.088, 0.38, -0.14], 0.034, alloy);
+    p.rod([sx * 0.088, 0.78, 0.04], [sx * 0.07, 0.88, -0.66], 0.026, dull); p.rod([sx * 0.088, 0.5, -0.08], [sx * 0.07, 0.86, -0.54], 0.022, dull);
+    // the swingarm holds the back wheel
+    cut([[-0.08, 0.44], [-0.08, 0.36], [-0.6, R - 0.03], [-0.68, R - 0.02], [-0.68, R + 0.025], [-0.4, 0.43]], 0.026, alloy, sx * 0.1);
+    p.rod([sx * 0.075, 0.34, -0.03], [sx * 0.2, 0.345, -0.04], 0.022, steel); p.box(0.085, 0.016, 0.05, dull, sx * 0.175, 0.355, -0.04, 0.005);   // footrests
+    // the plastics: a scoop beside the battery, a white board under the seat
+    cut([[0.44, 0.94], [0.52, 0.84], [0.43, 0.67], [0.27, 0.52], [0.18, 0.56], [0.13, 0.72], [0.1, 0.89], [0.26, 0.955]], 0.022, bikeTint, sx * 0.128);
+    cut([[0.39, 0.83], [0.4, 0.79], [0.25, 0.62], [0.23, 0.66]], 0.01, black, sx * 0.142); cut([[0.34, 0.88], [0.35, 0.85], [0.21, 0.72], [0.19, 0.75]], 0.01, black, sx * 0.142);
+    cut([[0.04, 0.86], [-0.34, 0.875], [-0.62, 0.92], [-0.52, 0.76], [-0.3, 0.66], [-0.05, 0.63]], 0.016, white, sx * 0.113);
+    cut([[-0.02, 0.8], [-0.4, 0.835], [-0.44, 0.8], [-0.05, 0.755]], 0.006, bikeTint, sx * 0.123);
   }
-  p.put(new THREE.CapsuleGeometry(0.155, 0.32, 6, 16), shirt, 0, 1.25, -0.2, 0.32).scale.set(1.18, 1, 0.82);
-  p.rod([0, 1.46, -0.1], [0, 1.58, -0.05], 0.1, skinTone);
-  p.put(new THREE.SphereGeometry(0.115, 20, 14), skinTone, 0, 1.66, -0.02);
-  p.put(new THREE.SphereGeometry(0.15, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), lacquer(0xe3231a), 0, 1.68, -0.035);   // helmet
-  p.box(0.24, 0.05, 0.05, M.glass, 0, 1.665, 0.09, 0.02);
+  cut([[0.3, 0.82], [0.29, 0.6], [0.19, 0.44], [-0.03, 0.47], [0.02, 0.8]], 0.15, dull, 0, bike, 0.014);                                  // the battery, with its cooling ribs
+  for (let i = 0; i < 8; i++) p.box(0.172, 0.009, 0.235 - Math.abs(i - 4) * 0.008, alloy, 0, 0.5 + i * 0.037, 0.12 + i * 0.006, 0.003);
+  p.put(new THREE.CylinderGeometry(0.105, 0.105, 0.17, 28), dull, 0, 0.39, 0.0, 0, 0, Math.PI / 2);                                       // the motor
+  for (const sx of [-1, 1]) { p.put(new THREE.CylinderGeometry(0.075, 0.085, 0.02, 24), alloy, sx * 0.092, 0.39, 0, 0, 0, (-sx * Math.PI) / 2); p.put(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16), gold, sx * 0.102, 0.39, 0, 0, 0, Math.PI / 2); }
+  cut([[0.2, 0.4], [0.24, 0.35], [0.06, 0.265], [-0.13, 0.3], [-0.12, 0.32], [0.05, 0.29]], 0.17, black, 0);                              // the plate under it
+  // the chain, on its own side
+  p.rod([0.108, 0.435, -0.02], [0.082, R + 0.1, -AXLE], 0.013, dull); p.rod([0.108, 0.345, -0.02], [0.082, R - 0.1, -AXLE], 0.013, dull);
+  p.rod([-0.14, R, -AXLE], [0.14, R, -AXLE], 0.024, steel);
+  p.box(0.03, 0.05, 0.09, dull, -0.085, R + 0.105, -AXLE + 0.06, 0.01);
+  // the spring
+  class Coil extends THREE.Curve { getPoint(t, to = new THREE.Vector3()) { const a = t * Math.PI * 14; return to.set(Math.cos(a) * 0.036, t * 0.25, Math.sin(a) * 0.036); } }
+  p.put(new THREE.TubeGeometry(new Coil(), 110, 0.0085, 6), spring, 0, 0.47, -0.19, -0.16);
+  p.rod([0, 0.42, -0.18], [0, 0.8, -0.24], 0.03, steel);
+  // seat, tail, lamp, number plate
+  cut([[0.3, 0.955], [0.12, 0.945], [-0.15, 0.925], [-0.42, 0.945], [-0.7, 0.985], [-0.71, 0.95], [-0.42, 0.88], [-0.1, 0.86], [0.12, 0.87], [0.28, 0.9]], 0.17, seat, 0, bike, 0.022);
+  cut([[-0.46, 0.9], [-0.74, 0.945], [-1.0, 0.995], [-1.04, 0.985], [-1.03, 0.965], [-0.74, 0.905], [-0.46, 0.85]], 0.16, bikeTint, 0, bike, 0.01);
+  cut([[-0.84, 0.94], [-0.935, 0.84], [-0.95, 0.85], [-0.88, 0.95]], 0.07, black, 0);
+  p.box(0.15, 0.032, 0.03, brakeMat, 0, 0.955, -1.025, 0.01);
+  p.box(0.15, 0.095, 0.008, M.plate, 0, 0.86, -0.975, 0.006).rotation.x = 0.3;
+  glowAt(bike, brakeGlow, 0.8, 0, 0.955, -1.09);
+  // ---- the rider
+  const cloth = (base, draw) => {   // cloth with soft folds; draw = what is printed on it
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d');
+    x.fillStyle = base; x.fillRect(0, 0, 512, 256); if (draw) draw(x);
+    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 120; i++) { const a = rnd() * 512, b = rnd() * 256, l = 20 + rnd() * 70; x.strokeStyle = rnd() > 0.45 ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.07)'; x.lineWidth = 2 + rnd() * 6; x.lineCap = 'round'; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l * 0.5, b + (rnd() - 0.5) * 26, a + l, b + (rnd() - 0.5) * 34); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+    return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.86 });
+  };
+  const jersey = cloth('#1262cf', (x) => { x.fillStyle = '#0b1b33'; for (const a of [90, 346]) x.fillRect(a, 0, 76, 256); x.fillStyle = '#f3f5f7'; x.fillRect(0, 96, 512, 14); x.fillRect(0, 118, 512, 6); });
+  const sleeve = cloth('#1262cf', (x) => { x.fillStyle = '#0b1b33'; x.fillRect(0, 0, 512, 70); x.fillStyle = '#f3f5f7'; x.fillRect(0, 74, 512, 10); });
+  const pants = cloth('#20242c', (x) => { x.fillStyle = '#1262cf'; x.fillRect(100, 40, 60, 180); }), glove = matte(0x15171b, 0.8), boot = matte(0x1a1b1e, 0.5), buckle = matte(0xd9dbdd, 0.4, 0.5), helmet = lacquer(0xd8201a, 0.05, 0.3);
+  // a limb: thick at one end, thin at the other, round where it bends; it runs up from 0
+  const limb = (len, r0, r1, mat) => {
+    const pts = [[0, -r0]]; for (let i = 1; i <= 4; i++) pts.push([Math.sin((i / 4) * 1.4) * r0, -Math.cos((i / 4) * 1.4) * r0]);
+    for (let i = 1; i <= 5; i++) { const t = i / 6; pts.push([r0 + (r1 - r0) * t + Math.sin(t * Math.PI) * r0 * 0.09, len * t]); }
+    for (let i = 0; i <= 4; i++) pts.push([Math.cos((i / 4) * 1.5) * r1, len + Math.sin((i / 4) * 1.5) * r1]);
+    const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 16), mat);
+    m.userData.keep = true; m.castShadow = true;
+    return m;
+  };
+  const UP = new THREE.Vector3(0, 1, 0), aim = new THREE.Vector3();
+  const lay = (m, a, b) => { m.position.copy(a); m.quaternion.setFromUnitVectors(UP, aim.copy(b).sub(a).normalize()); };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), HIP = V(0, 1.0, -0.3);
+  for (const sx of [-1, 1]) {
+    const hip = V(sx * 0.085, 0.99, -0.27), knee = V(sx * 0.2, 0.79, 0.12), ankle = V(sx * 0.178, 0.43, -0.07);
+    const thigh = limb(hip.distanceTo(knee), 0.095, 0.068, pants), shin = limb(knee.distanceTo(ankle), 0.068, 0.056, pants);
+    lay(thigh, hip, knee); lay(shin, knee, ankle); bike.add(thigh, shin);
+    p.put(new THREE.SphereGeometry(0.062, 14, 10), dull, sx * 0.205, 0.785, 0.145).scale.set(0.9, 1.25, 0.8);   // knee guard
+    p.rod([sx * 0.188, 0.6, 0.02], [sx * 0.178, 0.43, -0.07], 0.128, boot, bike, true);                        // boots with buckles
+    p.box(0.098, 0.085, 0.27, boot, sx * 0.178, 0.405, 0.0, 0.035); p.box(0.104, 0.022, 0.28, buckle, sx * 0.178, 0.372, 0.0, 0.008);
+    for (const t of [0.15, 0.5, 0.85]) p.box(0.02, 0.022, 0.07, buckle, sx * (0.252 - t * 0.008), 0.6 - t * 0.17, 0.02 - t * 0.09, 0.005);
+  }
+  p.put(new THREE.SphereGeometry(0.15, 18, 12), pants, 0, 1.0, -0.305).scale.set(1.0, 0.72, 0.9);
+  const torso = new THREE.Group(); torso.position.copy(HIP); bike.add(torso);
+  const chest = p.put(new THREE.LatheGeometry([[0.0, -0.03], [0.13, -0.02], [0.138, 0.06], [0.142, 0.16], [0.162, 0.28], [0.176, 0.37], [0.165, 0.43], [0.12, 0.475], [0.066, 0.5], [0.0, 0.51]].map(([a, b]) => new THREE.Vector2(a, b)), 28), jersey, 0, 0, 0, 0, 0, 0, torso);
+  chest.scale.set(1.08, 1, 0.74); chest.castShadow = true;
+  const H = 0.655, head = new THREE.Group(); head.position.set(0, 0.5, 0.0); torso.add(head);
+  const h = partsFor(head), K = H - 0.5;
+  h.rod([0, -0.03, 0], [0, 0.08, 0.01], 0.1, glove);
+  h.put(new THREE.SphereGeometry(0.148, 28, 20), helmet, 0, K, -0.005).scale.set(0.9, 1, 1.08);                  // the shell
+  const chin = new THREE.TorusGeometry(0.098, 0.043, 12, 22, Math.PI); chin.rotateX(Math.PI / 2);
+  h.put(chin, helmet, 0, K - 0.085, 0.045).scale.set(1.02, 0.95, 1.18);
+  h.box(0.075, 0.034, 0.02, M.trim, 0, K - 0.08, 0.196, 0.008);
+  h.put(new THREE.SphereGeometry(0.128, 24, 14), M.dark, 0, K - 0.005, 0.032).scale.set(0.88, 0.62, 1);
+  h.put(new THREE.SphereGeometry(0.128, 24, 14), matte(0xff9238, 0.06, 0.85), 0, K + 0.0, 0.048).scale.set(0.76, 0.4, 0.98);   // goggles
+  const band = new THREE.TorusGeometry(0.146, 0.015, 8, 36); band.rotateX(Math.PI / 2); h.put(band, M.trim, 0, K, -0.005).scale.set(0.91, 1.1, 1.08);
+  for (const sx of [-1, 1]) { const line = new THREE.TorusGeometry(0.146, 0.0095, 6, 28, 2.5); line.rotateZ(0.95); line.rotateY(-Math.PI / 2); h.put(line, white, sx * 0.036, K, -0.005).scale.set(1, 1.0, 1.07); }
+  h.box(0.17, 0.016, 0.21, helmet, 0, K + 0.112, 0.135, 0.007).rotation.x = -0.1;                                // the peak
+  for (const sx of [-1, 1]) h.put(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 14), steel, sx * 0.131, K + 0.05, 0.05, 0, 0, Math.PI / 2);
+  h.done();
+  // arms: shoulder to elbow to hand, worked out anew each frame
+  const UPPER = 0.3, LOWER = 0.27, arms = [-1, 1].map((sx) => {
+    const a = limb(UPPER, 0.072, 0.052, sleeve), b = limb(LOWER, 0.052, 0.038, sleeve), hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 14, 10), glove);
+    hand.scale.set(1.15, 0.85, 1.05); hand.castShadow = true; bike.add(a, b, hand);
+    return { sx, a, b, hand };
+  });
+  let lean = 0.3;
+  const S = V(0, 0, 0), E = V(0, 0, 0), D = V(0, 0, 0), O = V(0, 0, 0);
+  poseRider = (dt, v, up, t) => {
+    const goal = up > 0.1 ? 0.12 : 0.3 + 0.62 * Math.max(0, Math.min(1, (v - 8) / 75));
+    lean += (goal - lean) * Math.min(1, dt * 4);
+    const shake = Math.sin(t * 31) * Math.min(1, v / 60) * 0.006;
+    torso.rotation.x = lean + shake; torso.position.y = HIP.y + shake * 0.6;
+    head.rotation.x = -lean * 0.82 + up * 0.55; head.rotation.y = front.rotation.y * 0.5;
+    for (const { sx, a, b, hand } of arms) {
+      S.set(sx * 0.165, 0.425, 0).applyAxisAngle(aim.set(1, 0, 0), torso.rotation.x).add(torso.position);
+      hand.position.set(sx * 0.308, 1.138, -0.146).applyAxisAngle(aim.set(0, 1, 0), front.rotation.y).add(front.position);
+      D.copy(hand.position).sub(S); const far = Math.min(D.length(), UPPER + LOWER - 0.004); D.normalize();
+      const along = (UPPER * UPPER - LOWER * LOWER + far * far) / (2 * far), off = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
+      O.set(sx, -0.35, -0.25); O.addScaledVector(D, -O.dot(D)).normalize();   // the elbows point out and a little down
+      E.copy(S).addScaledVector(D, along).addScaledVector(O, off);
+      lay(a, S, E); lay(b, E, hand.position);
+    }
+  };
+  poseRider(1, 0, 0, 0);
+  partsFor(front).done(); partsFor(torso).done();   // fewer things to draw
   p.shadow(0.95, 2.6);
   p.done();
 }
@@ -2104,7 +2254,8 @@ for (const m of [pickup, suv, bike, steel, wedge, red, blue, monster]) { m.visib
 // behind, how high, and how high over Google's city the camera sits; eye = the street-level view: how far in front of the
 // middle and how high (at the windshield, over the hood; behind the bike, so the rider and his wheelies are seen)
 const hullOf = ([hx, hz]) => [[-hx * 0.95, hz - 0.1], [hx * 0.95, hz - 0.1], [0, hz], [-hx, 0], [hx, 0], [-hx * 0.95, 0.1 - hz], [hx * 0.95, 0.1 - hz], [0, -hz]];
-const TOP = 67.06;   // metres a second: 150 miles an hour, all of them (and the drone); the bike and the blue car 200 (their own fastest)
+const MOST = 134.11;   // nothing goes faster: 300 miles an hour, the bike in its race mode
+const TOP = 67.06;   // metres a second: 150 miles an hour, all of them (and the drone); the blue car 200 (its own fastest), the bike by its mode (POWERS)
 // a gentle push is still slow; only a full push is full speed
 const speedFor = (gas, top = TOP) => 4 + (top - 4) * Math.min(1, gas) ** 2;
 const VEHICLES = [
@@ -2217,7 +2368,7 @@ const REACH = 56;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function down(e) {
   e.preventDefault();
-  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick, #goal, #places, #atlas, #jump, #zap, #enter, #room, #landOut, #landRide');
+  const button = e.target.closest && e.target.closest('#horn, #mute, #fly, #car, #garage, #look, #trick, #power, #goal, #places, #atlas, #jump, #zap, #enter, #room, #landOut, #landRide');
   if (!(button && button.matches('#goal, #places, #jump'))) closePlaces();
   if (!(button && button.matches('#car, #garage'))) document.getElementById('garage').classList.remove('on');   // a touch anywhere else puts the pictures away
   if (inside) return;
@@ -2302,6 +2453,7 @@ function resetGround() {
 function drive(dt) {   // at full speed in small steps, so it can't jump through a wall
   const n = Math.max(1, Math.ceil((Math.abs(state.speed) * dt) / 0.8));
   for (let i = 0; i < n; i++) driveStep(dt / n);
+  if (vehicle.id === 'bike') poseRider(dt, Math.max(0, state.speed), wheelie, clock);
   // past the end of the streets there is nothing: he is back on the last street, turned round
   if (Math.abs(state.speed) > 3 && mode === 'bus') {
     const q = onStreet(state.x, state.z);
@@ -2328,7 +2480,7 @@ function driveStep(dt) {
     else state.speed = Math.max(top, state.speed - (4 + fast + bend * 16) * dt);
   } else if (input.brake) state.speed -= (state.speed > 0.05 ? 8 + fast : 2.2) * dt;
   else if (wheelie < 0.1) state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), (4.5 + fast) * dt);   // on its back wheel it keeps rolling
-  state.speed = Math.max(-REVERSE, Math.min(vehicle.fastest || TOP, state.speed));
+  state.speed = Math.max(-REVERSE, Math.min(MOST, state.speed));   // (its own fastest is 'top' above: put into a slower mode at full speed, the bike slows down softly)
   const lock = 0.52 / (1 + Math.abs(state.speed) * 0.09);
   const heading = state.heading - (state.speed / vehicle.wheelbase) * Math.tan(state.steer * lock) * dt;
   const x = state.x + Math.sin(heading) * state.speed * dt;
@@ -2407,12 +2559,12 @@ function driveStep(dt) {
   // the bike leans into its turns, and rears up on its back wheel for a wheelie (turned about where that wheel touches the street)
   const onBike = vehicle.id === 'bike';
   wheelie += clamp((onBike && clock < wheelieUntil && !boarding && mode === 'bus' ? 0.8 : 0) - wheelie, -5 * dt, 3.2 * dt);
-  const reach = 0.62 * vehicle.size, fx = Math.sin(state.heading), fz = Math.cos(state.heading), tuck = reach * (1 - Math.cos(wheelie));
+  const reach = 0.62 * vehicle.size, fx = Math.sin(state.heading), fz = Math.cos(state.heading), hub = 0.36 * vehicle.size, tuck = reach * (1 - Math.cos(wheelie)) - hub * Math.sin(wheelie), rise = hub * (1 - Math.cos(wheelie));   // (turned about the hub of its back wheel)
   const onCars = (at) => (vehicle.over && world.visible && [-1.2, 1.2].some((o) => insideCar(state.x + fx * at + fz * o, state.z + fz * at - fx * o)) ? 0.95 : 0);
   liftFront += (onCars(1.62) - liftFront) * Math.min(1, dt * 9);
   liftBack += (onCars(-1.62) - liftBack) * Math.min(1, dt * 9);
   const climb = Math.atan2(liftFront - liftBack, 3.24);
-  m.position.set(state.x + slide.x - fx * tuck, ground + (airView ? 0 : 0.09) + reach * Math.sin(wheelie) + (liftFront + liftBack) / 2, state.z + slide.z - fz * tuck);
+  m.position.set(state.x + slide.x - fx * tuck, ground + (airView ? 0 : 0.09) + reach * Math.sin(wheelie) + rise + (liftFront + liftBack) / 2, state.z + slide.z - fz * tuck);
   m.rotation.set(-wheelie - climb, state.heading, onBike ? state.steer * Math.min(1, Math.abs(state.speed) / 5) * 0.38 * (1 - wheelie) : 0, 'YXZ');
   const grow = clamp((clock - swapAt) / 0.3, 0, 1);   // a vehicle just switched to pops up
   m.scale.setScalar(vehicle.size * (airView && mode === 'bus' ? 1.9 : 1) * (0.5 + 0.5 * grow * (2 - grow)));
@@ -3284,7 +3436,35 @@ function popWheelie() {
 }
 trickEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); popWheelie(); });
 addEventListener('keydown', (e) => { if (e.key === 'x' || e.key === 'X') popWheelie(); });
+// the bike's three modes: one button, each tap the next one (a leaf, a bolt, a flame; its color says it too)
+const POWERS = [
+  { id: 'eco', name: 'ECO', emoji: '🍃', color: '#248a3d', fastest: 67.06, accel: 11 },    // 150 miles an hour
+  { id: 'sport', name: 'SPORT', emoji: '⚡', color: '#0a5fd6', fastest: 89.41, accel: 18 },   // 200
+  { id: 'race', name: 'RACE', emoji: '🔥', color: '#c4161c', fastest: MOST, accel: 27 },      // 300
+];
+const powerEl = document.getElementById('power');
+let power;
+function setPower(p) {
+  power = p || POWERS[1];
+  save('yoel-power', power.id);
+  const v = VEHICLES.find((k) => k.id === 'bike');
+  v.fastest = power.fastest; v.accel = power.accel;
+  powerEl.style.background = power.color;
+  bikeTint.color.set(power.color);
+  powerEl.innerHTML = `${power.emoji}<b>${power.name}</b>`;
+}
+setPower(POWERS.find((p) => p.id === saved('yoel-power', 'sport')));
+function nextPower() {
+  if (vehicle.id !== 'bike' || mode !== 'bus') return;
+  setPower(POWERS[(POWERS.indexOf(power) + 1) % POWERS.length]);
+  powerEl.classList.remove('on');
+  void powerEl.offsetWidth;
+  powerEl.classList.add('on');
+}
+powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); startSound(); nextPower(); });
+addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') nextPower(); });
 function showCar() {
+  powerEl.style.display = vehicle.id === 'bike' ? 'grid' : 'none';
   trickEl.style.display = vehicle.id === 'bike' ? 'grid' : 'none';
   carEl.innerHTML = picOf(vehicle);
   garageEl.innerHTML = VEHICLES.map((v, i) => `<div class="tile${v === vehicle ? ' on' : ''}" data-i="${i}">${picOf(v)}${v.who ? `<img class="who" src="${v.who}" alt="">` : ''}</div>`).join('');
@@ -3328,6 +3508,15 @@ let seat = 0, eyeHeading = 0;   // seat: 0 = outside, 1 = at the wheel
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 let camReady = false;
+// the faster he goes, the wider he sees: the street rushes by at the sides
+let rushNow = 0;
+function rush(dt) {
+  const goal = photoView || airView || mode !== 'bus' ? 0 : 13 * clamp((Math.abs(state.speed) - 30) / 104, 0, 1);
+  if (goal === rushNow) return;
+  rushNow = Math.abs(goal - rushNow) < 0.02 ? goal : rushNow + (goal - rushNow) * Math.min(1, dt * 3);
+  camera.fov = (camera.aspect >= 1 ? 58 : airView ? 62 : 78) + rushNow;
+  camera.updateProjectionMatrix();
+}
 function follow(dt) {
   if (mode !== 'bus') {
     if (seat) { camPos.copy(camera.position); seat = 0; }
@@ -3694,7 +3883,7 @@ function photoFrame(dt) {
       if (d < 22 || (d < reach && dx * fx + dz * fz > d * 0.6)) for (const id of n.links) if (!askedSpot(id)) askSpot(spotName(id));
     }
     // the pictures to have: where he is, and the next few; the faster he goes, the farther apart
-    const gap = clamp(v * 0.8, 9, 32), list = [...photo.nodes.values()];
+    const gap = clamp(v * 0.8, 9, Math.max(32, v * 0.4)), list = [...photo.nodes.values()];
     photo.want = [];
     for (let i = 0; i < AHEAD; i++) {
       const tx = cx + fx * (i * gap - 2), tz = cz + fz * (i * gap - 2);
@@ -3808,7 +3997,7 @@ function dirtBike(ctx, out) {
   const band = filter('bandpass', 2100, 0.7), breath = gain(0.15), breathing = gain(0.25), hissLevel = gain(0);
   hiss.connect(band); band.connect(breath); bang.connect(breathing); breathing.connect(breath.gain); breath.connect(hissLevel); hissLevel.connect(out);
   bang.start(); half.start(); hiss.start();
-  const GEARS = [7, 14, 23, 35, 50, 69, 91];
+  const GEARS = [7, 14, 23, 35, 50, 69, 91, 113, 136];
   let gear = 0, rev = 0, cut = 0;
   const to = (param, v, t, k) => param.setTargetAtTime(v, t, k);
   return {
@@ -4710,7 +4899,7 @@ function keepSmooth(real) {
   }
 }
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = clamp((now - last) / 1000, 0, 0.05);   // (the very first frame can be stamped before the page was ready: never backwards)
   last = now;
   clock += dt;
   if (inside) { insideFrame(dt); quietEngine(); frame.was = now; requestAnimationFrame(frame); return; }
@@ -4718,6 +4907,7 @@ function frame(now) {
   droneFrame(dt);
   drive(dt);
   follow(dt);
+  rush(dt);
   lookFrame(dt);
   goalFrame();
   wayFrame();
@@ -4782,7 +4972,7 @@ window.__game = {
   jump: jumpToPlace, jumpStreet: jumpToStreet, jumping, choose: chooseGoal, goto: (i) => { goalIndex = i % GOALS.length; riders = []; done = new Set(GOALS.slice(0, goalIndex)); showGoal(); showRiders(); wayAt = -1; },   // jump to a stop of the run
   wayFrom,
   pace, sharp, cityFrame, keepSmooth, blocks: () => ({ all: blocks.size, near: [...blocks.values()].filter((b) => b.built > 1).length, waiting: cityWant.length, cars: carMeshes.map((p) => p.map((m) => m.count)) }), map, boats, LIMIT, insideWater, onStreet, info: () => ({ ...renderer.info.render }),
-  seat: () => seat, wheelie: popWheelie, wheelieNow: () => wheelie,
+  power: () => power.id, seat: () => seat, wheelie: popWheelie, wheelieNow: () => wheelie,
   car: (id) => setVehicle(VEHICLES.find((v) => v.id === id)), vehicle: () => vehicle.id, way: () => way, pics: () => VEHICLES.map((v) => v.pic),
   faces: () => GOALS.filter((g) => g.img).map((g) => g.face),
   job: () => ({ index: goalIndex, riders: riders.map((r) => r.emoji), boarding: !!boarding, stars, prizes }),
